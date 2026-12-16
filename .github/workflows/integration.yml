@@ -20,10 +20,10 @@ jobs:
       - name: Start compose stack
         run: |
           cp .env.example .env
-          docker compose up -d --build || {
+          docker compose up -d --build > up.log 2>&1 || {
             # surface the reason as an annotation (readable without log access)
-            msg=$( (docker compose ps -a; docker compose logs --tail=12) 2>&1 | head -c 3500 | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=compose up failed::$msg"
+            msg=$(grep -iE "error|failed|denied|unauthorized|not found" up.log | tail -n 8 | head -c 3000 | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=compose up failed::${msg:-$(tail -n 8 up.log | sed ':a;N;$!ba;s/\n/%0A/g')}"
             exit 1
           }
       - name: Wait until the API reports all dependencies ready
