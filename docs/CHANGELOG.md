@@ -1,0 +1,84 @@
+# Changelog — AutoML Forge
+
+All notable changes are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
+
+Every merged phase adds an entry under **[Unreleased]**. On release, that section is renamed with the version and date.
+Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security`
+
+---
+
+## [Unreleased]
+
+### Added
+- _Phase entries go here, e.g._ `Phase 0 — project skeleton, pre-commit, CI lint + test.`
+
+### Fixed (docs)
+- XGBoost `supports_class_weight` = no (bool can't express "binary only"); auto imbalance gives it SMOTE.
+- Datetime type rule no longer claims numeric-as-text columns (years, codes).
+- `passlib[bcrypt]` → `bcrypt` directly (passlib unmaintained, breaks on bcrypt ≥ 4.1).
+- Docker Desktop minimum raised to 8 GB (worker limit alone is 6 GB).
+- Phase 10 no longer re-adds skew/outlier % to the light profile (stored since Phase 5).
+- Phase 16 notes WeasyPrint needs GTK3 on native Windows.
+
+---
+
+## [0.0.3] — 2026-12-16 (EDA)
+### Added
+- Full EDA in the `profile` stage: overview, univariate, missing-value patterns, target analysis, feature-vs-target plots with statistical tests, mutual-information ranking, correlations/multicollinearity, rule-based key insights (AGENTS.md §3).
+- `eda.json`, `eda_report.html`, `GET /jobs/{id}/eda`, dataset **Explore** view, EDA tab in Results.
+- Menu Card EDA options `eda.bivariate`, `eda.max_columns`, `eda.plot_sample_rows`; ADR-021 (EDA is descriptive only).
+- Features D7–D12, FR-2.6, FR-4.8–FR-4.12, EDA tests.
+### Changed
+- `output.include_profile_html` → `output.include_eda_report`; ZIP `profiling_report.html` → `eda_report.html`; Results tab "Profile" → "EDA".
+- Phases 5–6 now build the EDA engine (Phase 6: +1 day).
+
+## [0.0.2] — 2026-12-16 (design revision)
+### Added
+- `MENU_CARD.md`: single source of truth for user options — presets, cleaning, preprocessing, column overrides, algorithms, tuning, evaluation, explainability, output, validation rules V-01…V-16, warnings W-01…W-06.
+- Plan preview (`POST /jobs/plan`), menu schema (`GET /options/menu`), saved presets (`/presets`, `menu_presets` table).
+- `datasets.profile_summary`, `jobs.preset`, `jobs.resolved_plan`, `jobs.warnings`, `cleaning_actions.decided_by`, `model_runs.sampled_rows`, `model_runs.best_cv_so_far`.
+- Processing-option registry (`core/processing/`), plan resolver (`core/planning.py`), menu builder (`core/menu.py`), local pipeline runner.
+- ADR-016 … ADR-020.
+- Map of the 14-item project brief → phases (TODO.md).
+
+### Changed
+- Build plan reordered to follow the project brief: stages built and tested standalone (Phases 7–17), orchestration wired in Phase 18, Menu Card API in Phase 10, MVP at Phase 21. Insight Agent moved to bonus phase B1.
+- `JobConfig` is now nested (`data`, `cleaning`, `preprocessing`, `column_overrides`, `algorithms`, `tuning`, `evaluation`, `explainability`, `output`).
+- MLflow registry uses alias `champion` instead of deprecated stages.
+- Leakage-suspect detection moved from cleaning to the Splitter (training rows only).
+- Exports are kept until the job is deleted (no 30-day expiry).
+
+### Fixed
+- Cross-document inconsistencies: stage names, phase numbers, algorithm list (14 keys), profiler type-rule order, viva demo plugin (CatBoost, not the built-in Extra Trees), API validation example.
+
+## [0.0.1] — 2026-12-16
+### Added
+- First documentation set (README, PROJECT_SPECS, ARCHITECTURE, AGENTS, WALKTHROUGH, STRUCTURE, DATABASE, API, FEATURES, DEPLOYMENT, SECURITYCHECK, TESTING, TODO, DECISIONS, CHANGELOG).
+
+---
+
+## Planned versions
+
+| Version | Milestone | Phases |
+|---|---|---|
+| 0.1.0 | Infrastructure, foundations, auth | 0–3 |
+| 0.2.0 | Datasets, profiling, cleaning | 4–7 |
+| 0.3.0 | Preprocessing, registries, Menu Card API | 8–10 |
+| 0.4.0 | Training, tuning, tracking | 11–13 |
+| 0.5.0 | Evaluation, explainability, report, ZIP (local runner end-to-end) | 14–17 |
+| 0.6.0 | Orchestrated jobs via API | 18–19 |
+| 0.9.0-mvp | Dashboard: full demo | 20–21 |
+| 0.10.0 | Security hardening + admin | 22 |
+| 0.11.0 | Model serving + drift | 23 |
+| 1.0.0 | Release, CI/CD, benchmarks, cloud demo | 24 |
+| 1.1.0 | Insight Agent (bonus) | B1 |
+
+<!--
+Phase entry template:
+### Added
+- Phase NN — <summary>. (#PR)
+### Changed
+### Fixed
+### Security
+-->

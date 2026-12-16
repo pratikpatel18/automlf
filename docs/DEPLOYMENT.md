@@ -1,0 +1,309 @@
+# Deployment — AutoML Forge
+
+| Environment | Where | Purpose |
+|---|---|---|
+| **local-dev** | Windows 11 + Docker Desktop (WSL2) | Daily development, hot reload |
+| **ci** | GitHub Actions (ubuntu-latest) | Automated tests on each PR |
+| **demo / prod** | One cloud VM + Docker Compose + Caddy (HTTPS) | Viva demo, portfolio link (Phase 24) |
+
+Kubernetes is deliberately not used (ADR-012). api, ui and worker are stateless, so a later move to K8s is possible.
+
+Related: [ARCHITECTURE.md](ARCHITECTURE.md) §2 · [SECURITYCHECK.md](SECURITYCHECK.md) §2.9
+
+---
+
+## 1. Prerequisites (Windows)
+
+| Tool | Version | Check |
+|---|---|---|
+| Docker Desktop (WSL2 backend) | ≥ 4.30 | `docker version` |
+| Git | ≥ 2.40 | `git --version` |
+| Python | 3.11.x (for tests outside Docker) | `py -3.11 --version` |
+| VS Code | Python, Ruff, Docker extensions | |
+
+Docker Desktop → Settings → Resources: **≥ 8 GB RAM and 4 CPUs**. The worker alone is limited to 6 GB; the other services need about 2 GB.
+
+## 2. Environment variables (`.env`, template `.env.example`)
+
+```dotenv
+# ---------- app ----------
+APP_ENV=local                         # local | ci | prod
+APP_VERSION=0.1.0
+SECRET_KEY=change-me                  # python -c "import secrets;print(secrets.token_urlsafe(48))"
+ACCESS_TOKEN_MINUTES=15
+REFRESH_TOKEN_DAYS=7
+CORS_ORIGINS=http://localhost:8501
+MAX_UPLOAD_MB=200
+MAX_ROWS=1000000
+MAX_COLS=500
+LIGHT_PROFILE_SAMPLE_ROWS=100000      # light profile at upload (Menu Card)
+MAX_ACTIVE_JOBS_PER_USER=2            # validation rule V-16
+MAX_PARALLEL_TRAINERS=2               # concurrent trainers per job
+DEMO_PASSWORD=change-me               # used by scripts/seed_demo.py
+
+# ---------- postgres ----------
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+POSTGRES_SUPERUSER_PASSWORD=change-me
+AUTOML_DB=automl
+AUTOML_DB_USER=automl_app
+AUTOML_DB_PASSWORD=change-me
+PREFECT_DB_PASSWORD=change-me
+MLFLOW_DB_PASSWORD=change-me
+
+# ---------- minio / s3 ----------
+S3_ENDPOINT_URL=http://minio:9000
+S3_PUBLIC_ENDPOINT_URL=http://localhost:9000   # host used in presigned URLs (must be reachable by the browser)
+MINIO_ROOT_USER=change-me-admin
+MINIO_ROOT_PASSWORD=change-me-long
+S3_ACCESS_KEY=automl-app
+S3_SECRET_KEY=change-me-long
+S3_BUCKET_DATASETS=datasets
+S3_BUCKET_ARTIFACTS=artifacts
+S3_BUCKET_EXPORTS=exports
+S3_BUCKET_MLFLOW=mlflow
+PRESIGNED_URL_SECONDS=600
+
+# ---------- mlflow ----------
+MLFLOW_TRACKING_URI=http://mlflow:5000
+MLFLOW_S3_ENDPOINT_URL=http://minio:9000
+AWS_ACCESS_KEY_ID=${S3_ACCESS_KEY}             # read by MLflow's boto3
+AWS_SECRET_ACCESS_KEY=${S3_SECRET_KEY}
+
+# ---------- prefect ----------
+PREFECT_API_URL=http://prefect-server:4200/api
+PREFECT_WORK_POOL=automl-pool
+PREFECT_DEPLOYMENT_NAME=automl-flow/default
+
+# ---------- ui / serve ----------
+API_BASE_URL=http://api:8000/api/v1
+SERVE_PUBLIC_URL=http://localhost:8100
+
+# ---------- optional: Insight Agent (bonus B1) ----------
+INSIGHT_AGENT_ENABLED=false
+INSIGHT_PROVIDER=anthropic            # anthropic | ollama
+ANTHROPIC_API_KEY=
+OLLAMA_URL=http://host.docker.internal:11434
+```
+
+- `.env` is git-ignored.
+- With `APP_ENV=prod`, the app refuses to start while any value still starts with `change-me` (S-SEC-2).
+
+## 3. `docker-compose.yml` (outline)
+
+```yaml
+name: automl-forge
+x-app: &app
+  env_file: .env
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD}" }
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["/bin/sh", "/init/minio-init.sh"]   # buckets + app user + policy
+    volumes: [./docker/minio:/init:ro]
+    env_file: .env
+
+  mlflow:
+    build: ./docker/mlflow
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://mlflow:${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow
+      --artifacts-destination s3://mlflow --serve-artifacts
+    ports: ["5000:5000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    <<: *app
+
+  prefect-server:
+    image: prefecthq/prefect:3-python3.11
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:${PREFECT_DB_PASSWORD}@postgres:5432/prefect
+    ports: ["4200:4200"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: docker/api/Dockerfile }
+    ports: ["8000:8000"]
+    depends_on: [postgres, minio-init, prefect-server, mlflow]
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s }
+    <<: *app
+
+  worker:
+    build: { context: ., dockerfile: docker/worker/Dockerfile }
+    command: prefect worker start --pool automl-pool --type process
+    depends_on: [api]
+    deploy: { resources: { limits: { cpus: "3", memory: 6g } } }
+    <<: *app
+
+  ui:
+    build: { context: ., dockerfile: docker/ui/Dockerfile }
+    ports: ["8501:8501"]
+    depends_on: [api]
+    <<: *app
+
+  serve:                                   # Phase 23
+    build: { context: ., dockerfile: docker/serve/Dockerfile }
+    ports: ["8100:8100"]
+    profiles: ["serving"]
+    depends_on: [mlflow, postgres]
+    <<: *app
+
+volumes: { pgdata: {}, miniodata: {} }
+```
+
+### Dockerfile pattern (api / worker / ui / serve)
+```dockerfile
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends curl libgomp1 \
+    # worker only (WeasyPrint): libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core
+    && rm -rf /var/lib/apt/lists/*
+RUN useradd --create-home --uid 10001 app
+WORKDIR /app
+COPY requirements/base.txt requirements/base.txt
+RUN pip install -r requirements/base.txt
+COPY pyproject.toml ./
+COPY src ./src
+RUN pip install --no-deps .
+USER app
+CMD ["uvicorn", "automl_forge.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+```
+- `libgomp1` is needed by LightGBM/XGBoost.
+- The UI image installs `requirements/ui.txt`; the serve image installs `requirements/serve.txt`.
+
+## 4. Local deployment (PowerShell)
+
+```powershell
+# 1. clone + configure
+git clone https://github.com/pratikpatel18/automl-forge.git
+cd automl-forge
+Copy-Item .env.example .env
+notepad .env
+
+# 2. build and start
+docker compose up -d --build
+docker compose ps                                  # wait until all are healthy
+
+# 3. database schema
+docker compose exec api alembic upgrade head
+
+# 4. register the Prefect deployment (once, and after flow code changes) — from Phase 18
+docker compose exec worker python -m automl_forge.orchestration.deploy
+
+# 5. demo user + 3 demo datasets (optional)
+docker compose exec api python -m scripts.seed_demo
+
+# 6. open the dashboard
+Start-Process http://localhost:8501
+```
+
+| URL | Service |
+|---|---|
+| http://localhost:8501 | Dashboard |
+| http://localhost:8000/docs | API docs |
+| http://localhost:4200 | Prefect UI |
+| http://localhost:5000 | MLflow UI |
+| http://localhost:9001 | MinIO console |
+| http://localhost:8100 | Model server (`--profile serving`) |
+
+```powershell
+docker compose logs -f worker                      # watch pipeline runs
+docker compose up -d --scale worker=2              # more parallel jobs
+docker compose --profile serving up -d serve       # model server (Phase 23)
+docker compose down                                # stop, keep data
+docker compose down -v                             # stop and DELETE all data
+```
+
+`docker-compose.override.yml` (dev) mounts `./src`, runs uvicorn with `--reload` and Streamlit with `runOnSave`. For fast bind mounts, keep the repo in the WSL2 filesystem.
+
+## 5. Cloud demo deployment (single VM, Phase 24)
+
+**Size:** 4 vCPU / 16 GB / 60 GB SSD, Ubuntu 24.04. Any of: AWS `t3.xlarge`, GCP `e2-standard-4`, Azure `B4ms`.
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git ufw
+sudo usermod -aG docker $USER && newgrp docker
+git clone https://github.com/pratikpatel18/automl-forge.git && cd automl-forge
+cp .env.example .env && nano .env     # APP_ENV=prod, fresh secrets, real domains in CORS_ORIGINS / S3_PUBLIC_ENDPOINT_URL / SERVE_PUBLIC_URL
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker compose exec api alembic upgrade head
+docker compose exec worker python -m automl_forge.orchestration.deploy
+sudo ufw allow 22,80,443/tcp && sudo ufw enable
+```
+
+`docker-compose.prod.yml`:
+- Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) are bound to `127.0.0.1` for SSH tunnels only.
+- Adds `caddy` with the repo's `Caddyfile`:
+```caddyfile
+automl.example.com        { reverse_proxy ui:8501 }
+api.automl.example.com    { reverse_proxy api:8000 }
+files.automl.example.com  { reverse_proxy minio:9000 }   # presigned downloads
+model.automl.example.com  { reverse_proxy serve:8100 }   # Phase 23
+```
+- Admin UIs: `ssh -L 4200:127.0.0.1:4200 -L 5000:127.0.0.1:5000 ubuntu@<vm-ip>`.
+- To use real S3/GCS instead of MinIO, change only `S3_*` variables (ADR-007).
+
+## 6. Backups & restore
+
+```bash
+# nightly cron
+docker compose exec -T postgres pg_dump -U postgres -Fc automl > backups/automl_$(date +%F).dump
+docker compose exec -T postgres pg_dump -U postgres -Fc mlflow > backups/mlflow_$(date +%F).dump
+docker run --rm --network automl-forge_default -v "$PWD/backups/minio:/backup" --env-file .env minio/mc \
+  sh -c 'mc alias set src http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite src /backup'
+# restore
+docker compose exec -T postgres pg_restore -U postgres -d automl --clean < backups/automl_2026-12-16.dump
+```
+Keep 7 daily and 4 weekly backups. Copy them off the VM, encrypted (S-INF-5).
+
+## 7. CI/CD
+
+| Workflow | Trigger | Steps | Introduced |
+|---|---|---|---|
+| `ci.yml` | each push / PR | ruff, format check, mypy, unit + property + leakage, coverage gates | Phase 0 (grows every phase) |
+| `integration.yml` | PRs to `main` | compose test stack, migrations up/down/up, integration + E2E | Phase 2 (E2E from 21) |
+| `security.yml` | PRs + weekly | bandit, pip-audit, gitleaks, trivy | Phase 22 |
+| `release.yml` | tag `v*` | build/push images to `ghcr.io/pratikpatel18/automl-forge-<service>:<tag>`, GitHub release from CHANGELOG | Phase 24 |
+
+Deploy on release: SSH action → `git pull && docker compose pull && docker compose up -d && docker compose exec api alembic upgrade head`.
+
+## 8. Upgrade procedure
+1. Read the CHANGELOG for migrations and breaking changes.
+2. Back up (§6).
+3. `git pull` → `docker compose build` → `docker compose up -d`.
+4. `alembic upgrade head`. Re-run `orchestration.deploy` if flow code changed.
+5. Smoke test: `/api/v1/ready` → upload Titanic → `quick` preset job → download ZIP.
+
+## 9. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Job stays `queued` | Worker down or deployment not registered → `docker compose logs worker`; run `orchestration.deploy` |
+| Worker exit code 137 | Out of memory → more Docker RAM, lower `MAX_PARALLEL_TRAINERS`, use `data.sample_rows` |
+| Download link fails in browser | `S3_PUBLIC_ENDPOINT_URL` not reachable from the browser |
+| `libgomp.so.1` missing | Add `libgomp1` to the image |
+| PDF generation fails | Pango/HarfBuzz libraries missing in the worker image |
+| Port already in use | `netstat -ano \| findstr :8000`, stop the other process or change the host port |
+| Menu Card shows no algorithms | Plugin import error at startup → `docker compose logs api` (registry discovery logs every plugin) |

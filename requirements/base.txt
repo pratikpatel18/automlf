@@ -1,0 +1,3 @@
+# Runtime deps. Version families from docs/ARCHITECTURE.md §13.
+# Phase 0 only needs the package to import; each phase adds its libraries here
+# and pins exact versions (pip freeze) once it is installed and tested.

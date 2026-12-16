@@ -1,0 +1,239 @@
+# Agents — AutoML Forge
+
+In AutoML Forge an **agent** is an autonomous pipeline component that:
+1. receives a typed input contract,
+2. makes decisions with explicit, documented rules — **following the user's Menu Card choices first** ([MENU_CARD.md](MENU_CARD.md) §2),
+3. produces typed outputs + artifacts,
+4. records every decision in the audit log (`decided_by`: `user` | `auto` | `system`),
+5. reports status to the orchestrator.
+
+Core agents are **deterministic and rule-based** (ADR-004). Only the optional Insight Agent uses an LLM, and only to write a summary.
+
+Each agent lives in `src/automl_forge/core/agents/<name>.py`, has no web/DB imports, and is wrapped by a Prefect task in `orchestration/tasks.py`. Before orchestration exists (Phases 7–17), agents are chained by `scripts/run_local_pipeline.py` (ADR-019).
+
+```
+ Dataset ─► Ingestion ─► Profiler ─► Cleaner ─► Splitter ─► Preprocessor ─► Trainer ×N ─► Evaluator ─► Explainer ─► Reporter ─► Packager ─► ZIP
+  stage:     load         profile     clean      split       preprocess       train         compare      explain      report       package
+                                                                │               │                                       ▲
+                                                         plan resolver     Tuner (Optuna)                  Insight (optional, bonus B1)
+```
+
+---
+
+## 0. Common contract
+
+```python
+@dataclass
+class AuditEntry:
+    stage: str            # one of the 10 stage names
+    action: str           # e.g. "drop_column", "impute", "encode_onehot", "cap_outliers"
+    column: str | None
+    decided_by: Literal["user", "auto", "system"]
+    reason: str           # human-readable, e.g. "Median: skew = 1.82 > 1"
+    params: dict
+    rows_affected: int | None
+
+@dataclass
+class AgentResult:
+    status: Literal["succeeded", "failed", "skipped"]
+    outputs: dict[str, Any]
+    artifacts: list[ArtifactRef]   # (kind, name, local_path, content_type)
+    audit: list[AuditEntry]
+    metrics: dict[str, float]      # timings, counts
+    message: str = ""
+
+class Agent(Protocol):
+    name: str
+    def run(self, ctx: JobContext, **inputs) -> AgentResult: ...
+```
+`JobContext` holds:
+- `job_id`
+- `config` (validated `JobConfig`, MENU_CARD.md §14)
+- `seed`
+- `workdir`
+- `logger`
+- `cancel_check()`
+
+---
+
+## 1. Orchestrator — `automl_flow` (Phase 18)
+- Runs agents in stage order and passes outputs between them.
+- Persists stage status, artifacts and audit entries.
+- Handles retries, timeout and cancellation.
+- Decides the job outcome: `succeeded` / `partial_success` / `failed` / `cancelled` (ARCHITECTURE.md §4).
+- Contains **no ML logic**.
+
+## 2. Ingestion Agent — stage `load` (Phase 4)
+- Loads the dataset Parquet.
+- Applies `data.exclude_columns` (`decided_by=user`).
+- Applies `data.sample_rows` as a stratified sample for classification, random for regression (`decided_by=user`).
+- Downcasts numeric dtypes.
+- Verifies the target exists.
+- Enforces limits: `MAX_ROWS` = 1,000,000 and `MAX_COLS` = 500 (already checked at upload; re-checked defensively).
+
+## 3. Profiler Agent (profiling + EDA) — stage `profile` (Phases 5–6)
+- **Input:** DataFrame, target.
+- **Outputs:** `profile.json`, `eda.json`, `eda_report.html`, `column_types`, `warnings`, suggested `task_type`.
+- The same code produces the **light profile** at upload, on a sample of ≤ 100,000 rows. It is stored in `datasets.profile_summary` and used by the Menu Card.
+
+| Inferred type | Rule (checked in this order) |
+|---|---|
+| `constant` | ≤ 1 distinct non-missing value |
+| `boolean` | exactly 2 distinct values within {0/1, true/false, yes/no, y/n} (case-insensitive) |
+| `datetime` | datetime dtype, or object column where ≥ 90% of non-missing values parse with `pd.to_datetime` **and** < 95% parse as numbers (so years or codes stored as text stay numeric) |
+| `id_like` | unique ratio ≥ 0.95 AND either (text with average length ≤ 50) or (integer AND (name matches `id`, `uuid`, `key`, `code`, `no`, `number` as a word/suffix OR values are strictly monotonic)). Floats are never ID-like |
+| `text` | object, average length > 50 chars, unique ratio ≥ 0.5 |
+| `numeric` | numeric dtype with > 10 unique values, or text where ≥ 95% of non-missing values parse as numbers |
+| `categorical` | everything else (object/category, or integer with ≤ 10 unique values) |
+
+- **Task-type suggestion** (only if `task_type` is `null`):
+  - numeric target with > 20 unique values → `regression`
+  - 2 classes → `binary`
+  - 3–50 classes → `multiclass`
+  - > 50 classes → V-03 error
+- **Warnings** (informational; they make no decisions):
+  - missing > `high_missing_threshold`, constant, ID-like, text columns
+  - imbalance ratio < 0.2
+  - potential leakage (|corr| > 0.98 with target on the full data; the real decision is the Splitter's)
+
+### EDA (exploratory data analysis), produced by the same stage
+Computed by `core/eda/`. EDA uses the inferred types on an **in-memory copy**: numeric-as-text columns are parsed and placeholder tokens treated as missing, for analysis only. The data itself is changed only by the Cleaner.
+
+| Part | What it contains | Option |
+|---|---|---|
+| 1 Overview | rows, columns, dtypes, memory, duplicate rows, total missing %, type counts | always |
+| 2 Univariate | numeric: histogram + KDE, box plot, quartiles, skew, kurtosis, IQR outlier %; categorical: top-10 bar chart, rare levels, cardinality; datetime: counts over time | always |
+| 3 Missing values | missing % per column (bar), missingness matrix on 1,000 sampled rows, co-missing correlation between columns | always |
+| 4 Target | classification: class counts + imbalance ratio; regression: histogram, skew, a log-scale view if target ≥ 0 | always |
+| 5 Feature vs target | **classification:** numeric → box/violin per class + Kruskal–Wallis p-value; categorical → target rate per category + chi-square p-value and Cramér's V. **Regression:** numeric → scatter with trend line + Spearman ρ; categorical → target box plot per category + Kruskal–Wallis and η² | `eda.bivariate` |
+| 6 Association ranking | mutual information of every feature with the target (top 20 chart). Also selects which `eda.max_columns` columns get detailed plots | `eda.bivariate` |
+| 7 Correlations | Pearson + Spearman heatmaps (numeric), Cramér's V (categorical), list of pairs with \|r\| > 0.9 (multicollinearity) | always |
+| 8 Key insights | rule-based findings (below) | always |
+
+Plots use a random sample of `eda.plot_sample_rows`; statistics use all rows.
+
+**Insight rules** (deterministic; each insight names its statistic):
+- strong association: Cramér's V ≥ 0.3, \|Spearman ρ\| ≥ 0.3, or η² ≥ 0.1 → "`Contract` is strongly associated with `Churn` (Cramér's V 0.41)"
+- informative missingness: missing flag vs target chi-square p < 0.01
+- multicollinearity: pair with \|r\| > 0.9
+- skewed feature: \|skew\| > 1 (hint: the `yeo_johnson` skew transform in the Menu Card)
+- high cardinality: > 50 levels (hint: target encoding)
+- imbalance: ratio < 0.2 (hint: the imbalance options)
+
+**EDA is descriptive only (ADR-021).** It uses the target on the full dataset, so **no automatic decision is based on it**. Decisions that use the target (leakage suspects, auto rules) are computed on the training split by the Splitter and Preprocessor.
+
+## 4. Cleaner Agent — stage `clean` (Phase 7)
+Stateless, pre-split. Each action runs only if its Menu Card toggle is on (MENU_CARD.md §5). Column-type overrides from `column_overrides` are applied first (`decided_by=user`).
+
+| Order | Action | Toggle | `decided_by` | Audit reason example |
+|---|---|---|---|---|
+| 1 | Apply column `type` overrides (incl. `exclude`) | `column_overrides` | user | "User set `SeniorCitizen` → categorical" |
+| 2 | Normalise missing tokens | `normalize_missing_tokens` | auto | "11 blank strings in `TotalCharges` → missing" |
+| 3 | Drop rows with missing target | mandatory | system | "312 rows had no target" |
+| 4 | Drop exact duplicate rows | `drop_duplicates` | auto | "Removed 22 duplicate rows" |
+| 5 | Coerce numeric-looking text | `coerce_numeric_text` | auto | "`TotalCharges`: 99.8% parse as numbers" |
+| 6 | Drop constant columns | `drop_constant` | auto | "Only one distinct value" |
+| 7 | Drop ID-like columns | `drop_id_like` | auto | "Unique for every row" |
+| 8 | Drop high-missing columns | `drop_high_missing` + threshold | auto | "74% missing > 60%" |
+| 9 | Datetime → parts (or drop if toggle off) | `datetime_features`, `datetime_parts` | auto | "`signup_date` → 5 features" |
+| 10 | Drop free-text columns | mandatory in v1 | system | "Free text not supported in v1" |
+
+A column overridden by the user is never dropped by rules 6–9 (the override wins). The audit records "kept: user override".
+**Outputs:** `cleaned.parquet`, `cleaned.csv` (formula-escaped), audit entries, before/after shape.
+
+## 5. Splitter Agent — stage `split` (Phase 8)
+- Hold-out split with `evaluation.test_size`:
+  - stratified for classification
+  - shuffled for regression
+  - `random_state = seed`
+- **Leakage suspects** are computed on **training rows only**:
+  - a numeric feature with |corr| > 0.98 to the target, or
+  - a single feature that predicts the target with > 0.99 accuracy (classification) or R² > 0.98 (regression), using a depth-3 decision tree.
+- Action follows `cleaning.leakage_suspects`: `drop` (default, `decided_by=user` because it's a menu choice) or `warn` (W-05).
+- Checks V-03 (class counts per fold) and V-10 (SMOTE feasibility) on the real split.
+- **Output:** `split_indices.json` + audit entry `split` (`decided_by=system`, train/test sizes, stratified, seed).
+
+## 6. Preprocessor Agent — stage `preprocess` (Phase 8)
+1. Computes **column statistics on the training split**: missing %, skew, IQR outlier %, cardinality, imbalance ratio.
+2. Calls the **plan resolver** `core/planning.resolve_plan(stats, config, task_type, plugins)`, the same function used by `POST /jobs/plan`.
+3. Precedence for every column and step: **column override > explicit global choice > auto rule**. Choices and auto rules are in MENU_CARD.md §6.
+4. Saves `resolved_plan.json` (also stored in `jobs.resolved_plan`) and writes `preprocessing` audit entries.
+5. Returns a **pipeline factory** `make_pipeline(plugin) -> Pipeline` in the order of MENU_CARD.md §6. Each trainer gets a fresh, unfitted pipeline. Model-dependent auto rules (scaling, outlier capping, class weights vs SMOTE) are resolved per plugin.
+
+## 7. Trainer Agent + Tuner — stage `train` (Phases 11–13)
+One trainer per selected algorithm. They run concurrently under Prefect (Phase 18) and sequentially in the local runner.
+
+1. If `plugin.max_train_rows` is set and the training split is larger, take a stratified sample (W-03, audit entry).
+2. Cross-validation: `StratifiedKFold` (classification) or `KFold` (regression), `evaluation.cv_folds`, shuffled with the seed.
+3. Trial 0 = `plugin.default_params()`.
+4. If `tuning.mode = optuna`: TPE + MedianPruner, stopping at the timeout (ARCHITECTURE.md §10), `max_trials_per_algorithm`, or cancellation.
+5. Refit the best params on the full training split. Evaluate once on the test split with **all** task metrics.
+6. Measure fit time, inference latency per 1,000 rows (median of 5), and serialized size.
+7. Log to MLflow: parent run per algorithm, nested run per trial (Phase 13).
+8. Save `pipeline.joblib`. Update `model_runs` after every trial.
+
+Exceptions are caught: `model_runs.status = failed` with the error, and other trainers continue.
+
+## 8. Evaluator Agent — stage `compare` (Phase 14)
+- **Leaderboard:**
+  - ranked by `evaluation.metric`, direction-aware
+  - ties broken by lower CV std, then faster inference
+  - always includes a dummy baseline (`DummyClassifier(strategy="prior")` / `DummyRegressor(strategy="mean")`), shown but not ranked
+- **Plots** (PNG for reports, Plotly JSON for the UI):
+  - classification: confusion matrix, ROC, PR, calibration
+  - regression: predicted vs actual, residual histogram, residuals vs predicted
+- **Warnings:** CV–test gap > 0.10 (overfit/unstable); best model ≤ baseline + 0.02 on the metric scale (weak signal).
+- **Registry:** registers the best pipeline as MLflow model `job-<job_id>-best` with alias `champion`.
+
+## 9. Explainer Agent — stage `explain` (Phase 15)
+- **Skipped** if `explainability.enabled = false` or no model succeeded.
+- Explains the best model, or the top 3 if `scope = top3`.
+- Maps transformed feature names back via `get_feature_names_out()`. With PCA, features are components (W-02).
+- **Explainer choice** by `plugin.explainer`:
+  - `TREE` → `shap.TreeExplainer`
+  - `LINEAR` → `shap.LinearExplainer`
+  - `KERNEL` → `shap.KernelExplainer` with a 100-row k-means background and 200 explained test rows
+- **Outputs:** global bar, beeswarm, dependence plots for the top 3 features, `local_samples` waterfall plots, `shap_values.npz`, `top_features.json`.
+- **Timeout** 120 s per model → falls back to `permutation_importance` (audit entry, `decided_by=system`).
+
+## 10. Reporter Agent — stage `report` (Phase 16)
+- Renders `templates/report.html.j2` with autoescape.
+- **Sections:** summary, Menu Card choices, data profile, cleaning & preprocessing log, leaderboard, evaluation, explainability, warnings, reproducibility.
+- Converts to PDF with WeasyPrint, according to `output.report_formats`.
+- Writes `model_card.md`: intended use, data, metrics, limitations, privacy note.
+- Calls the Insight Agent if enabled.
+
+## 11. Packager Agent — stage `package` (Phase 17)
+- Builds the ZIP layout in ARCHITECTURE.md §7, according to the `output.*` options.
+- Writes:
+  - `config.yaml` (full JobConfig + resolved plan summary + library versions)
+  - `feature_schema.json`
+  - the inference kit from templates
+  - pinned `requirements.txt`
+- **Self-test:** runs `inference/predict.py` from the staged folder in a fresh subprocess on 5 test rows. If it fails, the stage fails.
+- Uploads to `exports/`, stores the SHA-256 checksum, creates the `exports` row.
+
+## 12. Insight Agent — inside stage `report` (bonus phase B1, optional)
+- Enabled by `INSIGHT_AGENT_ENABLED=true` + provider credentials.
+- **Input (aggregates only):** profile summary, audit log, leaderboard, top-10 SHAP features with direction. No raw rows.
+- **Output:** 150–300 words of "Key findings" + "Caveats" → `insights.md`.
+- **Guardrail:** every number in the output must appear in the input JSON. Otherwise the text is discarded and a template summary is used.
+
+---
+
+## Agent ↔ code ↔ phase map
+
+| Agent | Module | Prefect task | Stage | Phase |
+|---|---|---|---|---|
+| Ingestion | `core/agents/ingestion.py` | `load_dataset` | load | 4 |
+| Profiler | `core/agents/profiler.py` | `profile_data` | profile | 5–6 |
+| Cleaner | `core/agents/cleaner.py` | `clean_data` | clean | 7 |
+| Splitter | `core/agents/splitter.py` | `split_data` | split | 8 |
+| Preprocessor + plan resolver | `core/agents/preprocessor.py`, `core/planning.py` | `build_preprocessor` | preprocess | 8 (resolver exposed via API in 10) |
+| Trainer + Tuner | `core/agents/trainer.py`, `core/tuning.py` | `train_algorithm` | train | 11–13 |
+| Evaluator | `core/agents/evaluator.py` | `compare_models` | compare | 14 |
+| Explainer | `core/agents/explainer.py` | `explain_models` | explain | 15 |
+| Reporter | `core/agents/reporter.py` | `generate_report` | report | 16 |
+| Packager | `core/agents/packager.py` | `package_zip` | package | 17 |
+| Orchestrator | `orchestration/flows.py` | `automl_flow` | all | 18 |
+| Insight (optional) | `core/agents/insight.py` | called by `generate_report` | report | B1 |

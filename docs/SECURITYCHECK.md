@@ -1,0 +1,145 @@
+# Security Check — AutoML Forge
+
+The full review happens in **Phase 22**. Some items are built earlier: auth in Phase 3, upload checks in Phase 4, Menu Card validation in Phase 10. Everything is re-checked before each release. Tick an item only after its **Verify** step has been done.
+
+Related: [API.md](API.md) · [MENU_CARD.md](MENU_CARD.md) §13 · [TESTING.md](TESTING.md) §5.12 · [DEPLOYMENT.md](DEPLOYMENT.md)
+
+---
+
+## 1. Assets & threat model
+
+| Asset | Why it matters |
+|---|---|
+| Uploaded datasets | May contain personal or business data |
+| Models & exports | Leak properties of training data; joblib files can execute code when loaded |
+| Credentials (passwords, JWT secret, S3 keys, deployment API keys) | Full account / storage compromise |
+| Compute | Abuse through huge uploads, expensive menu options, endless jobs |
+
+| Threat actor | Example attack |
+|---|---|
+| Anonymous user | Brute-force login, scan for open MinIO/Prefect/MLflow consoles |
+| Authenticated malicious user | IDOR on jobs/presets/exports, malicious files, crafted Menu Card values, resource exhaustion |
+| Supply chain | Vulnerable or typosquatted dependency, compromised GitHub Action |
+| Misconfiguration | Secrets committed, debug docs exposed in prod, default passwords |
+
+Trust boundaries:
+- Browser ↔ UI/API: untrusted
+- API ↔ internal services: trusted network
+- Worker ↔ dataset contents: untrusted data
+
+## 2. Checklist
+
+### 2.1 Authentication & sessions (Phase 3)
+- [ ] **S-AUTH-1** bcrypt (cost 12) via the `bcrypt` package. *Verify:* DB hash starts with `$2b$12$`.
+- [ ] **S-AUTH-2** Password ≥ 10 chars + common-password blocklist. *Verify:* unit test.
+- [ ] **S-AUTH-3** Lockout after 5 failures for 15 min + 10/min/IP rate limit. *Verify:* integration test.
+- [ ] **S-AUTH-4** JWT HS256, 15-min access, `SECRET_KEY` ≥ 48 random bytes; `exp`, `iat`, `sub`, `jti` validated. *Verify:* expired/forged/`alg=none` tokens → 401.
+- [ ] **S-AUTH-5** Refresh tokens stored as SHA-256, rotated on use, revoked on logout. *Verify:* reuse → 401.
+- [ ] **S-AUTH-6** Same message for unknown email and wrong password. *Verify:* test.
+
+### 2.2 Authorization
+- [ ] **S-AZ-1** Every repository query is scoped by `owner_id` (datasets, jobs, presets, exports, deployments). *Verify:* IDOR suite → 404 everywhere.
+- [ ] **S-AZ-2** Admin routes require `role=admin`. *Verify:* 403 test.
+- [ ] **S-AZ-3** Presigned URLs are generated only after the ownership check, expire after 600 s, and cover one object. *Verify:* expired URL → 403 from MinIO.
+- [ ] **S-AZ-4** Deployment API keys: 32 random bytes, prefix `amf_`, stored as SHA-256, shown once, rotatable. *Verify:* DB inspection.
+
+### 2.3 File upload (Phase 4)
+- [ ] **S-UP-1** Extension allowlist (`.csv`, `.xlsx`, `.parquet`) **and** magic bytes (ZIP header for xlsx, `PAR1` for parquet, text sniffing for csv). *Verify:* renamed `.exe` → 415.
+- [ ] **S-UP-2** Size limit enforced while streaming. *Verify:* 201 MB → 413.
+- [ ] **S-UP-3** Storage keys are UUIDs; original filenames are sanitized for display only. *Verify:* `../../etc/passwd.csv` stored safely.
+- [ ] **S-UP-4** XLSX via openpyxl read-only (no macros, no external links); `defusedxml` installed. *Verify:* zip-bomb and billion-laughs fixtures rejected.
+- [ ] **S-UP-5** Pickle/joblib/`.pkl` uploads are never accepted; only server-produced models are loaded. *Verify:* `.pkl` → 415.
+- [ ] **S-UP-6** Row/column limits checked before a full parse (Parquet metadata, chunked CSV count). *Verify:* 600-column fixture → 422.
+- [ ] **S-UP-7** Parsing has a timeout and memory guard. *Verify:* pathological CSV fixture.
+
+### 2.4 Menu Card input (Phase 10)
+- [ ] **S-MENU-1** Every option is a closed enum (`Literal`) or a bounded number in Pydantic; unknown keys are rejected (`extra="forbid"`). *Verify:* unknown field → 422.
+- [ ] **S-MENU-2** Free-text inputs are limited: `missing_tokens` ≤ 20 × 20 chars; preset/job names ≤ 100/200 chars; column names must exist in the dataset (V-11, V-12). *Verify:* tests.
+- [ ] **S-MENU-3** No option is ever evaluated as code. Options map to registry entries only. Raw hyperparameters are not accepted in v1 (ADR-009). *Verify:* bandit, grep for `eval`/`exec` in CI.
+- [ ] **S-MENU-4** Expensive options are bounded: `knn` imputation ≤ 100k rows (V-08), one-hot ≤ 100 levels (V-09), budget ≤ 60 min, trials ≤ 500, `MAX_ACTIVE_JOBS_PER_USER` (V-16), rate limits on `/jobs/plan` and `/jobs`. *Verify:* tests.
+- [ ] **S-MENU-5** Saved presets are owner-scoped and validated on save and on use. *Verify:* IDOR + invalid-preset tests.
+
+### 2.5 Output safety (Phases 16–17)
+- [ ] **S-OUT-1** CSV formula injection: cells starting with `=`, `+`, `-`, `@`, tab or CR get a `'` prefix in exported CSVs. *Verify:* `=HYPERLINK(...)` fixture.
+- [ ] **S-OUT-2** Jinja2 autoescape on for the final report and the EDA report; no user-supplied HTML. *Verify:* `<script>` column name renders as text.
+- [ ] **S-OUT-3** ZIP built from server-generated files with fixed internal paths (no zip-slip). *Verify:* entry-list test.
+- [ ] **S-OUT-4** ZIP `README.txt` and the model card warn that joblib files execute code and must only be loaded from trusted sources.
+- [ ] **S-OUT-5** ZIP SHA-256 stored and shown.
+- [ ] **S-OUT-6** `output.include_cleaned_data=false` produces a ZIP without any data rows. *Verify:* test.
+
+### 2.6 Execution safety
+- [ ] **S-EX-1** No `eval`, `exec`, `pickle.loads` or `yaml.load` (unsafe) on user input. *Verify:* bandit + ruff `S` rules.
+- [ ] **S-EX-2** Worker runs as non-root (uid 10001) with CPU/memory limits; job timeout = budget × 1.5 + 10 min.
+
+### 2.7 Web & API
+- [ ] **S-WEB-1** SQL only through the SQLAlchemy ORM / bound parameters.
+- [ ] **S-WEB-2** Pydantic validation on every body and query (strict types, max lengths, `extra="forbid"`).
+- [ ] **S-WEB-3** CORS limited to `CORS_ORIGINS`; never `*` with credentials.
+- [ ] **S-WEB-4** Security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS (prod).
+- [ ] **S-WEB-5** Rate limits as in API.md §0.
+- [ ] **S-WEB-6** No stack traces in prod responses (generic 500 + `request_id`).
+- [ ] **S-WEB-7** `/docs` and `/redoc` disabled when `APP_ENV=prod`.
+
+### 2.8 Secrets & configuration
+- [ ] **S-SEC-1** `.env` git-ignored; gitleaks in pre-commit and CI.
+- [ ] **S-SEC-2** Startup refuses placeholder secrets (`change-me…`) when `APP_ENV=prod`. *Verify:* test.
+- [ ] **S-SEC-3** Separate DB users per database; the app's MinIO user can only access its 4 buckets.
+- [ ] **S-SEC-4** Logs redact keys matching `password|secret|token|key|authorization`.
+
+### 2.9 Infrastructure (Phase 24 cloud)
+- [ ] **S-INF-1** In prod only Caddy publishes ports (80/443). Postgres, Prefect, MLflow and the MinIO console are internal or reachable via SSH tunnel only. *Verify:* `nmap` from outside.
+- [ ] **S-INF-2** HTTPS everywhere (Caddy automatic TLS).
+- [ ] **S-INF-3** Containers non-root, `no-new-privileges`, `read_only` where possible.
+- [ ] **S-INF-4** Base images pinned by digest; trivy shows no unfixed HIGH/CRITICAL.
+- [ ] **S-INF-5** Off-VM backups encrypted.
+
+### 2.10 Dependencies & supply chain
+- [ ] **S-DEP-1** Pinned requirements (hashes for prod images).
+- [ ] **S-DEP-2** pip-audit fails CI on known CVEs.
+- [ ] **S-DEP-3** Dependabot for pip, Docker and GitHub Actions.
+- [ ] **S-DEP-4** Actions pinned to commit SHAs; `permissions: contents: read` by default.
+
+### 2.11 Privacy
+- [ ] **S-PRIV-1** Deleting datasets/jobs removes MinIO objects and MLflow runs (cleanup script). *Verify:* storage listing after delete.
+- [ ] **S-PRIV-2** Insight Agent payload has aggregates only. *Verify:* unit test on the payload.
+- [ ] **S-PRIV-3** Prediction logs ≤ 30 days; audit events ≤ 180 days.
+- [ ] **S-PRIV-4** Report and model card include a personal-data handling note.
+
+### 2.12 Logging & monitoring
+- [ ] **S-LOG-1** `audit_events` written for every event listed in DATABASE.md §2.13.
+- [ ] **S-LOG-2** Failed-login spikes are filterable in structured logs.
+
+## 3. Tooling
+
+| Tool | Where | Purpose |
+|---|---|---|
+| bandit, ruff `S` rules | pre-commit + CI | Python SAST |
+| pip-audit | CI | Dependency CVEs |
+| trivy | `security.yml` | Image CVEs |
+| gitleaks | pre-commit + CI | Secrets in Git |
+| OWASP ZAP baseline (optional) | Phase 22, manual | DAST on the running API |
+
+```powershell
+bandit -r src -c pyproject.toml
+pip-audit -r requirements/base.txt
+docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy image automl-forge-api:latest
+```
+
+## 4. Malicious fixtures (`tests/fixtures/malicious/`)
+- `renamed_exe.csv` (MZ header)
+- `zip_bomb.xlsx`
+- `billion_laughs.xlsx`
+- `formula_injection.csv`
+- `xss_columns.csv`
+- `huge_columns.csv` (600 columns)
+- `model.pkl`
+- `jobconfig_unknown_fields.json`
+- `jobconfig_out_of_range.json`
+- `path_traversal_name` (used as the upload filename)
+
+## 5. Sign-off
+
+| Release | Reviewer | Date | All items ticked | Notes |
+|---|---|---|---|---|
+| v0.9.0-mvp | | | ☐ (2.1–2.5 required) | |
+| v1.0.0 | | | ☐ | |

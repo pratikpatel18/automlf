@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automl-forge"
+version = "0.0.1"
+description = "No-code AutoML platform for tabular data"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+license = { text = "MIT" }
+authors = [{ name = "Pratik Patel" }]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+automl_forge = ["core/templates/**/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["docs", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "automl_forge.core.*"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --durations=10"
+markers = [
+  "slow: long-running golden/benchmark tests",
+  "integration: needs Postgres/MinIO/MLflow/Prefect",
+  "e2e: needs the full docker compose stack",
+  "leakage: data-leakage guarantees (blocking)",
+]
+filterwarnings = ["error::FutureWarning:automl_forge.*"]
+
+[tool.coverage.run]
+source = ["automl_forge"]
+branch = true
+
+[tool.bandit]
+exclude_dirs = ["tests"]
