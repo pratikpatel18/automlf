@@ -20,7 +20,12 @@ jobs:
       - name: Start compose stack
         run: |
           cp .env.example .env
-          docker compose up -d --build
+          docker compose up -d --build || {
+            # surface the reason as an annotation (readable without log access)
+            msg=$( (docker compose ps -a; docker compose logs --tail=12) 2>&1 | head -c 3500 | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=compose up failed::$msg"
+            exit 1
+          }
       - name: Wait until the API reports all dependencies ready
         run: |
           for i in $(seq 1 60); do
