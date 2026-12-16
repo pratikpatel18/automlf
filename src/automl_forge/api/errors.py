@@ -4,6 +4,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from automl_forge.common.errors import AppError
@@ -13,7 +14,13 @@ BASE = "https://automlforge.dev/errors/"
 
 
 def problem(
-    request: Request, status: int, slug: str, title: str, detail: str, errors: list | None = None
+    request: Request,
+    status: int,
+    slug: str,
+    title: str,
+    detail: str,
+    errors: list | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     body = {
         "type": BASE + slug,
@@ -25,13 +32,25 @@ def problem(
     }
     if errors:
         body["errors"] = errors
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
+    if status == 401:
+        headers = {**(headers or {}), "WWW-Authenticate": "Bearer"}
+    return JSONResponse(
+        body, status_code=status, media_type="application/problem+json", headers=headers
+    )
 
 
 def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError) -> JSONResponse:
         return problem(request, exc.status, exc.slug, exc.title, exc.detail, exc.errors)
+
+    @app.exception_handler(RateLimitExceeded)
+    async def _rate_limited(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+        # shortcut: fixed Retry-After of the full window, upgrade when limits get longer than 1 min
+        return problem(
+            request, 429, "rate-limited", "Too many requests", f"Limit: {exc.detail}",
+            headers={"Retry-After": "60"},
+        )  # fmt: skip
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:

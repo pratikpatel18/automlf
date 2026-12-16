@@ -72,7 +72,9 @@ A limited request gets `429` with `Retry-After`.
 | POST | `/auth/logout` | `{refresh_token}` → `204` |
 | GET | `/auth/me` | → `200 {id, email, full_name, role}` |
 
-- Password policy: ≥ 10 chars, not in the common-password list.
+- Password policy: 10 characters to 72 bytes (bcrypt limit), not in the common-password list, not equal to the email.
+- `/auth/logout` requires the access token (to revoke only your own refresh token).
+- Reusing an already-rotated refresh token returns `401` and revokes all of that user's refresh tokens.
 - 5 failed logins → locked for 15 min.
 - Wrong email and wrong password return the same `401` message.
 

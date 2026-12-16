@@ -50,6 +50,8 @@ class Settings(BaseSettings):
             bad = [k for k, v in self if isinstance(v, str) and v.startswith("change-me")]
             if bad:
                 raise ValueError(f"Placeholder secrets not allowed in prod: {', '.join(bad)}")
+            if len(self.secret_key) < 48:
+                raise ValueError("secret_key must be at least 48 characters in prod")
         return self
 
     @property

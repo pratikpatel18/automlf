@@ -26,3 +26,11 @@ class InvalidStateTransition(ConflictError):
 
 class ValidationFailed(AppError):
     status, slug, title = 422, "validation", "Validation failed"
+
+
+class UnauthorizedError(AppError):
+    status, slug, title = 401, "unauthorized", "Authentication failed"
+
+
+class ForbiddenError(AppError):
+    status, slug, title = 403, "forbidden", "Forbidden"

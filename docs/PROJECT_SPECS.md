@@ -53,7 +53,7 @@ Make building a trustworthy, explainable ML model on tabular data as easy as fil
 ## 5. Functional requirements
 
 ### FR-1 Authentication & authorization
-- FR-1.1 Register with email + password (≥ 10 chars, not in the common-password list); bcrypt hashing.
+- FR-1.1 Register with email + password (10 chars to 72 bytes, not in the common-password list); bcrypt hashing.
 - FR-1.2 Login → JWT access token (15 min) + refresh token (7 days, rotated on use).
 - FR-1.3 5 failed logins → account locked for 15 min.
 - FR-1.4 Every dataset, job, preset and deployment belongs to one user. Cross-user access returns 404.

@@ -2,7 +2,8 @@ from fastapi import FastAPI
 
 from automl_forge.api.errors import register_handlers
 from automl_forge.api.middleware import RequestIdMiddleware
-from automl_forge.api.routers import health
+from automl_forge.api.ratelimit import limiter
+from automl_forge.api.routers import auth, health
 from automl_forge.common.config import get_settings
 from automl_forge.common.logging import configure_logging
 
@@ -17,9 +18,11 @@ def create_app() -> FastAPI:
         redoc_url=None if prod else "/redoc",
         openapi_url=None if prod else "/openapi.json",
     )
+    app.state.limiter = limiter
     app.add_middleware(RequestIdMiddleware)
     register_handlers(app)
     app.include_router(health.router, prefix="/api/v1")
+    app.include_router(auth.router, prefix="/api/v1")
     return app
 
 

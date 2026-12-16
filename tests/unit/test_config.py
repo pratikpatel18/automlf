@@ -13,9 +13,23 @@ def test_prod_rejects_placeholder_secrets():
         Settings(_env_file=None, app_env="prod")
 
 
-def test_prod_accepts_real_secrets():
+def test_prod_rejects_short_secret_key():
     real = {
         k: "x" * 20
+        for k in (
+            "demo_password",
+            "postgres_superuser_password",
+            "automl_db_password",
+            "s3_secret_key",
+        )
+    }
+    with pytest.raises(ValidationError, match="48 characters"):
+        Settings(_env_file=None, app_env="prod", secret_key="x" * 47, **real)
+
+
+def test_prod_accepts_real_secrets():
+    real = {
+        k: "x" * 48
         for k in (
             "secret_key",
             "demo_password",

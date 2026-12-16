@@ -26,6 +26,9 @@ extend-exclude = ["docs", "*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "S"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Security"]
+
 [tool.ruff.lint.per-file-ignores]
 "src/automl_forge/common/config.py" = ["S105"]  # placeholder defaults; prod validator rejects them
 "tests/**" = ["S101", "S105", "S106", "S603", "S607"]
