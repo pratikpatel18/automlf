@@ -9,7 +9,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,15 +17,23 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements/dev.txt -r requirements/base.txt && pip install -e .
+      - name: Docker Hub login (optional; avoids anonymous pull rate limits)
+        if: env.DOCKERHUB_TOKEN != ''
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Start compose stack
         run: |
           cp .env.example .env
-          docker compose up -d --build > up.log 2>&1 || {
-            # surface the reason as an annotation (readable without log access)
-            msg=$(grep -iE "error|failed|denied|unauthorized|not found" up.log | tail -n 8 | head -c 3000 | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=compose up failed::${msg:-$(tail -n 8 up.log | sed ':a;N;$!ba;s/\n/%0A/g')}"
-            exit 1
-          }
+          # Anonymous Docker Hub pulls from shared runner IPs are often rate limited (429): retry.
+          for attempt in 1 2 3 4; do
+            docker compose up -d --build > up.log 2>&1 && exit 0
+            echo "attempt $attempt failed"; tail -n 5 up.log; sleep $((attempt * 30))
+          done
+          msg=$(grep -iE "error|failed|denied|unauthorized|not found" up.log | tail -n 8 | head -c 3000 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=compose up failed::$msg"
+          exit 1
       - name: Wait until the API reports all dependencies ready
         run: |
           for i in $(seq 1 60); do
