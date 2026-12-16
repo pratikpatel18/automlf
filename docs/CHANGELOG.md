@@ -11,10 +11,12 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 ## [Unreleased]
 
 ### Added
-- _Phase entries go here, e.g._ `Phase 0 — project skeleton, pre-commit, CI lint + test.`
+- Phase 0 — project skeleton, pre-commit, CI lint + test.
+- Phase 1 — Docker Compose stack (Postgres, MinIO, MLflow, Prefect, API, placeholder worker), `/health`.
+- Phase 2 — settings with prod placeholder check, structlog JSON + redaction, enums and state machines, 13 SQLAlchemy models + Alembic migration `0001`, owner-scoped repositories, S3 wrapper, request-ID middleware, problem+json errors, `/ready`, `integration.yml`.
 
 ### Changed
-- Phase 1 � MinIO images switched to `chainguard/minio` + `mc` copied from `chainguard/minio-client`; MLflow image pins `sqlalchemy<2.1` (2.1 breaks MLflow 2.17).
+- Phase 1 — MinIO images switched to `chainguard/minio` + `mc` copied from `chainguard/minio-client`; MLflow image pins `sqlalchemy<2.1` (2.1 breaks MLflow 2.17).
 
 ### Fixed (docs)
 - XGBoost `supports_class_weight` = no (bool can't express "binary only"); auto imbalance gives it SMOTE.

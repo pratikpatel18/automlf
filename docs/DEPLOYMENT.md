@@ -236,7 +236,7 @@ docker compose down                                # stop, keep data
 docker compose down -v                             # stop and DELETE all data
 ```
 
-`docker-compose.override.yml` (dev) mounts `./src`, runs uvicorn with `--reload` and Streamlit with `runOnSave`. For fast bind mounts, keep the repo in the WSL2 filesystem.
+`docker-compose.override.yml` (dev, auto-loaded) publishes Postgres on `127.0.0.1:5432` for host-side tests and migrations; hot-reload mounts come later. For fast bind mounts, keep the repo in the WSL2 filesystem.
 
 ## 5. Cloud demo deployment (single VM, Phase 24)
 
