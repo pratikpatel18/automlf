@@ -13,7 +13,7 @@ AutoML Forge is a production-grade, no-code AutoML platform for **tabular data**
 - packaging
 
 Final Year B.Tech Project, Computer Science (AI/ML)
-Author: Pratik Patel · GitHub: [`pratikpatel18`](https://github.com/pratikpatel18) · Repo: `automl-forge`
+Author: Pratik Patel · GitHub: [`pratikpatel18`](https://github.com/pratikpatel18) · Repo: `automlf`
 
 ---
 
@@ -83,8 +83,8 @@ Versions and the phase each one arrives in: [ARCHITECTURE.md §13](docs/ARCHITEC
 ## 5. Quick start (Windows 11 + Docker Desktop, PowerShell)
 
 ```powershell
-git clone https://github.com/pratikpatel18/automl-forge.git
-cd automl-forge
+git clone https://github.com/pratikpatel18/automlf.git
+cd automlf
 Copy-Item .env.example .env                                      # set secrets
 docker compose up -d --build
 docker compose exec api alembic upgrade head

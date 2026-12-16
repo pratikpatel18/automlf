@@ -197,8 +197,8 @@ CMD ["uvicorn", "automl_forge.api.main:app", "--host", "0.0.0.0", "--port", "800
 
 ```powershell
 # 1. clone + configure
-git clone https://github.com/pratikpatel18/automl-forge.git
-cd automl-forge
+git clone https://github.com/pratikpatel18/automlf.git
+cd automlf
 Copy-Item .env.example .env
 notepad .env
 
@@ -245,7 +245,7 @@ docker compose down -v                             # stop and DELETE all data
 ```bash
 sudo apt update && sudo apt install -y docker.io docker-compose-v2 git ufw
 sudo usermod -aG docker $USER && newgrp docker
-git clone https://github.com/pratikpatel18/automl-forge.git && cd automl-forge
+git clone https://github.com/pratikpatel18/automlf.git && cd automlf
 cp .env.example .env && nano .env     # APP_ENV=prod, fresh secrets, real domains in CORS_ORIGINS / S3_PUBLIC_ENDPOINT_URL / SERVE_PUBLIC_URL
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 docker compose exec api alembic upgrade head
@@ -285,7 +285,7 @@ Keep 7 daily and 4 weekly backups. Copy them off the VM, encrypted (S-INF-5).
 | `ci.yml` | each push / PR | ruff, format check, mypy, unit + property + leakage, coverage gates | Phase 0 (grows every phase) |
 | `integration.yml` | PRs to `main` | compose test stack, migrations up/down/up, integration + E2E | Phase 2 (E2E from 21) |
 | `security.yml` | PRs + weekly | bandit, pip-audit, gitleaks, trivy | Phase 22 |
-| `release.yml` | tag `v*` | build/push images to `ghcr.io/pratikpatel18/automl-forge-<service>:<tag>`, GitHub release from CHANGELOG | Phase 24 |
+| `release.yml` | tag `v*` | build/push images to `ghcr.io/pratikpatel18/automlf-<service>:<tag>`, GitHub release from CHANGELOG | Phase 24 |
 
 Deploy on release: SSH action → `git pull && docker compose pull && docker compose up -d && docker compose exec api alembic upgrade head`.
 

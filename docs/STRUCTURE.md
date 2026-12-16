@@ -1,7 +1,7 @@
 # Repository Structure — AutoML Forge
 
 ```
-automl-forge/
+automlf/
 ├── README.md
 ├── LICENSE
 ├── .env.example                   # every variable from DEPLOYMENT.md §2, with placeholders

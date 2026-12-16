@@ -1,0 +1,83 @@
+name: automl-forge
+x-app: &app
+  env_file: .env
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD}"
+      AUTOML_DB: "${AUTOML_DB}"
+      AUTOML_DB_USER: "${AUTOML_DB_USER}"
+      AUTOML_DB_PASSWORD: "${AUTOML_DB_PASSWORD}"
+      PREFECT_DB_PASSWORD: "${PREFECT_DB_PASSWORD}"
+      MLFLOW_DB_PASSWORD: "${MLFLOW_DB_PASSWORD}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["/bin/sh", "/init/minio-init.sh"]
+    volumes: [./docker/minio:/init:ro]
+    env_file: .env
+
+  mlflow:
+    build: ./docker/mlflow
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://mlflow:${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow
+      --artifacts-destination s3://${S3_BUCKET_MLFLOW} --serve-artifacts
+    ports: ["5000:5000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 10
+    <<: *app
+
+  prefect-server:
+    image: prefecthq/prefect:3-python3.11
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:${PREFECT_DB_PASSWORD}@postgres:5432/prefect
+    ports: ["4200:4200"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: docker/api/Dockerfile }
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s, retries: 6 }
+    <<: *app
+
+  worker:                                  # placeholder until Phase 18
+    build: { context: ., dockerfile: docker/worker/Dockerfile }
+    depends_on: { api: { condition: service_healthy } }
+    deploy: { resources: { limits: { cpus: "3", memory: 6g } } }
+    <<: *app
+
+volumes: { pgdata: {}, miniodata: {} }

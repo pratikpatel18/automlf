@@ -73,7 +73,7 @@ Total ≈ 64 working days (~13 weeks) + 2 optional. **MVP checkpoint: end of Pha
 ## Phase 0 — Environment & repo bootstrap
 **Goal:** a clean, linted, testable Python project skeleton.
 - ☐ Install Python 3.11, Git, Docker Desktop (WSL2), VS Code + Python/Ruff/Docker extensions
-- ☐ GitHub repo `automl-forge`, MIT license, `.gitignore`
+- ☐ GitHub repo `automlf`, MIT license, `.gitignore`
 - ☐ `pyproject.toml` (src layout, package `automl_forge`, ruff/mypy/pytest/coverage config, TESTING.md §3)
 - ☐ `requirements/base.txt`, `dev.txt` (pinned, ARCHITECTURE.md §13)
 - ☐ Folder tree from STRUCTURE.md with `__init__.py` files
