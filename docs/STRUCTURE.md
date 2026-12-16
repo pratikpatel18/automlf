@@ -28,7 +28,7 @@ automlf/
 │   ├── serve/Dockerfile
 │   ├── mlflow/Dockerfile
 │   ├── postgres/init.sql          # databases automl/prefect/mlflow + least-privilege users
-│   └── minio/minio-init.sh        # buckets datasets/artifacts/exports/mlflow + app user policy
+│   └── minio/{Dockerfile,minio-init.sh}        # buckets datasets/artifacts/exports/mlflow + app user policy
 │
 ├── src/automl_forge/
 │   ├── __init__.py                # __version__

@@ -55,8 +55,8 @@ The only light computation in the API:
 | Service | Image / build | Port (host) | Responsibility |
 |---|---|---|---|
 | `postgres` | postgres:16-alpine | internal 5432 | Databases `automl`, `prefect`, `mlflow` |
-| `minio` | minio/minio | 9000 (S3 API), 9001 (console) | Object storage |
-| `minio-init` | minio/mc | – | Creates buckets + app user/policy, then exits |
+| `minio` | chainguard/minio | 9000 (S3 API), 9001 (console) | Object storage |
+| `minio-init` | build `docker/minio` (Alpine + `mc`) | – | Creates buckets + app user/policy, then exits |
 | `mlflow` | build `docker/mlflow` | 5000 | Tracking server + model registry |
 | `prefect-server` | prefecthq/prefect:3-python3.11 | 4200 | Orchestration API + UI |
 | `api` | build `docker/api` | 8000 | FastAPI app |

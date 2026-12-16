@@ -108,7 +108,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
 
   minio:
-    image: minio/minio:latest
+    image: chainguard/minio:latest
     command: server /data --console-address ":9001"
     environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
     ports: ["9000:9000", "9001:9001"]
@@ -116,7 +116,7 @@ services:
     healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
 
   minio-init:
-    image: minio/mc:latest
+    build: ./docker/minio                 # Alpine + mc (official minio/mc no longer on Docker Hub)
     depends_on: { minio: { condition: service_healthy } }
     entrypoint: ["/bin/sh", "/init/minio-init.sh"]   # buckets + app user + policy
     volumes: [./docker/minio:/init:ro]
@@ -271,7 +271,7 @@ model.automl.example.com  { reverse_proxy serve:8100 }   # Phase 23
 # nightly cron
 docker compose exec -T postgres pg_dump -U postgres -Fc automl > backups/automl_$(date +%F).dump
 docker compose exec -T postgres pg_dump -U postgres -Fc mlflow > backups/mlflow_$(date +%F).dump
-docker run --rm --network automl-forge_default -v "$PWD/backups/minio:/backup" --env-file .env minio/mc \
+docker run --rm --network automl-forge_default -v "$PWD/backups/minio:/backup" --env-file .env automl-forge-minio-init \
   sh -c 'mc alias set src http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite src /backup'
 # restore
 docker compose exec -T postgres pg_restore -U postgres -d automl --clean < backups/automl_2026-12-16.dump

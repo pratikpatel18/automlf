@@ -77,6 +77,7 @@ Add an ADR whenever a decision is hard to reverse or would surprise a new contri
 **Status:** Accepted
 **Decision:** Large files never go in the DB. boto3 against an S3 API, so AWS S3 or GCS interop is a configuration change.
 **Consequences:** Presigned downloads take load off the API; one more container locally.
+**Update (2026-12):** MinIO no longer publishes `minio/minio` or `minio/mc` on Docker Hub. The stack uses `chainguard/minio` (third-party build of the same server) and copies `mc` from `chainguard/minio-client`. Before a cloud deploy, re-check for an official image or switch to managed S3 (only `S3_*` variables change).
 
 ## ADR-008 · Streamlit for the dashboard
 **Status:** Accepted
