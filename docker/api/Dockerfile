@@ -6,7 +6,8 @@ RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY requirements/base.txt requirements/base.txt
 RUN pip install -r requirements/base.txt
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md alembic.ini ./
+COPY alembic ./alembic
 COPY src ./src
 RUN pip install --no-deps .
 USER app

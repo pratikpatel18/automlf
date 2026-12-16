@@ -1,0 +1,36 @@
+name: integration
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements/dev.txt -r requirements/base.txt && pip install -e .
+      - name: Start compose stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+      - name: Wait until the API reports all dependencies ready
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8000/api/v1/ready && exit 0
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=60
+          exit 1
+      - run: pytest -m integration
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --tail=100

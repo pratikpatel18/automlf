@@ -1,6 +1,26 @@
 from fastapi import FastAPI
 
+from automl_forge.api.errors import register_handlers
+from automl_forge.api.middleware import RequestIdMiddleware
 from automl_forge.api.routers import health
+from automl_forge.common.config import get_settings
+from automl_forge.common.logging import configure_logging
 
-app = FastAPI(title="AutoML Forge", docs_url="/docs")
-app.include_router(health.router, prefix="/api/v1")
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging()
+    prod = settings.app_env == "prod"
+    app = FastAPI(
+        title="AutoML Forge",
+        docs_url=None if prod else "/docs",
+        redoc_url=None if prod else "/redoc",
+        openapi_url=None if prod else "/openapi.json",
+    )
+    app.add_middleware(RequestIdMiddleware)
+    register_handlers(app)
+    app.include_router(health.router, prefix="/api/v1")
+    return app
+
+
+app = create_app()

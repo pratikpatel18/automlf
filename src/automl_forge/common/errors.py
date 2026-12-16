@@ -1,0 +1,28 @@
+"""Domain exceptions. The API layer maps them to RFC 7807 problem+json."""
+
+
+class AppError(Exception):
+    status = 500
+    slug = "internal"
+    title = "Internal error"
+
+    def __init__(self, detail: str = "", errors: list[dict] | None = None):
+        super().__init__(detail or self.title)
+        self.detail = detail or self.title
+        self.errors = errors or []
+
+
+class NotFoundError(AppError):
+    status, slug, title = 404, "not-found", "Not found"
+
+
+class ConflictError(AppError):
+    status, slug, title = 409, "conflict", "State conflict"
+
+
+class InvalidStateTransition(ConflictError):
+    slug, title = "invalid-state-transition", "Invalid state transition"
+
+
+class ValidationFailed(AppError):
+    status, slug, title = 422, "validation", "Validation failed"
