@@ -85,3 +85,60 @@ class PreprocessingOptions(BaseModel):
     pca: PCAOptions = Field(default_factory=PCAOptions)
     imbalance: Literal["auto", "class_weight", "smote", "undersample", "none"] = "auto"
     target_transform: Literal["none", "log1p", "yeo_johnson"] = "none"
+
+
+class DataOptions(BaseModel):
+    """MENU_CARD.md §4 (V-12, V-13)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exclude_columns: list[str] = Field(default_factory=list, max_length=500)
+    sample_rows: int | None = Field(default=None, ge=1_000, le=1_000_000)
+    seed: int = Field(default=42, ge=0, le=2**31)
+
+
+class TuningOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["optuna", "defaults_only"] = "optuna"
+    budget_minutes: int = Field(default=10, ge=1, le=60)
+    max_trials_per_algorithm: int = Field(default=50, ge=5, le=500)
+
+
+class EvaluationOptions(BaseModel):
+    """`metric=None` means the task's default (ADR-014); V-05 checks an explicit one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str | None = Field(default=None, max_length=40)
+    cv_folds: Literal[3, 5, 10] = 5
+    test_size: float = Field(default=0.20, ge=0.10, le=0.40)
+
+
+class EdaOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bivariate: bool = True
+    max_columns: int = Field(default=30, ge=10, le=100)
+    plot_sample_rows: int = Field(default=5_000, ge=1_000, le=50_000)
+
+
+class ExplainabilityOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    scope: Literal["best", "top3"] = "best"
+    local_samples: int = Field(default=5, ge=0, le=20)
+
+
+class OutputOptions(BaseModel):
+    """`report_formats` must be a non-empty subset of pdf/html (V-15)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_formats: list[Literal["pdf", "html"]] = Field(
+        default=["pdf", "html"], min_length=1, max_length=2
+    )
+    include_cleaned_data: bool = True
+    include_eda_report: bool = True
+    models: Literal["best", "all"] = "best"

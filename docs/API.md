@@ -141,6 +141,8 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 ## 5. Jobs
 
 ### POST `/jobs/plan` — dry run (no compute job started)
+- The preview runs the real Cleaner, Splitter and Preprocessor on at most 50,000 rows (stratified sample). Limits that depend on row count (V-08, W-03) use the real row count. `422` bodies list `errors: [{rule, message}]`; schema range errors (V-13/V-14/V-15) come back as `{field, message}`.
+- `GET /options/menu` takes an optional `dataset_id` and `target`; `GET /presets` also returns `builtin` (what quick/balanced/thorough change). Saved presets cannot contain `dataset_id`, `target` or `name`.
 - **Body:** a `JobConfig` (MENU_CARD.md §14).
 - **Response:** `200` with the resolved plan (MENU_CARD.md §16), including `warnings` (W-xx). If any rule fails → `422` with the rule IDs.
 

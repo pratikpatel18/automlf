@@ -1,0 +1,980 @@
+{
+ "column_overrides": {
+  "encoding": [
+   "onehot",
+   "ordinal",
+   "target"
+  ],
+  "imputation": [
+   "mean",
+   "median",
+   "most_frequent",
+   "constant_zero",
+   "knn",
+   "constant_missing"
+  ],
+  "outliers": [
+   "none",
+   "iqr_cap",
+   "zscore_cap"
+  ],
+  "type": [
+   "numeric",
+   "categorical",
+   "boolean",
+   "datetime",
+   "exclude"
+  ]
+ },
+ "columns": [],
+ "preset_values": {
+  "balanced": {},
+  "quick": {
+   "evaluation": {
+    "cv_folds": 3
+   },
+   "explainability": {
+    "local_samples": 3
+   },
+   "tuning": {
+    "budget_minutes": 2,
+    "mode": "defaults_only"
+   }
+  },
+  "thorough": {
+   "explainability": {
+    "local_samples": 10,
+    "scope": "top3"
+   },
+   "tuning": {
+    "budget_minutes": 30
+   }
+  }
+ },
+ "presets": [
+  "quick",
+  "balanced",
+  "thorough"
+ ],
+ "saved_presets": [],
+ "sections": [
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "Binary",
+       "value": "binary"
+      },
+      {
+       "disabled": false,
+       "label": "Multiclass",
+       "value": "multiclass"
+      },
+      {
+       "disabled": false,
+       "label": "Regression",
+       "value": "regression"
+      },
+      {
+       "label": "Auto-detect",
+       "value": null
+      }
+     ],
+     "default": null,
+     "key": "task_type",
+     "label": "Task type",
+     "type": "select"
+    },
+    {
+     "default": [],
+     "key": "data.exclude_columns",
+     "label": "Exclude columns",
+     "type": "list"
+    },
+    {
+     "default": null,
+     "key": "data.sample_rows",
+     "label": "Sample rows",
+     "max": 1000000,
+     "min": 1000,
+     "type": "number"
+    },
+    {
+     "default": 42,
+     "key": "data.seed",
+     "label": "Seed",
+     "max": 2147483648,
+     "min": 0,
+     "type": "number"
+    }
+   ],
+   "key": "dataset",
+   "title": "Dataset & target"
+  },
+  {
+   "fields": [
+    {
+     "default": true,
+     "key": "cleaning.drop_duplicates",
+     "label": "Drop duplicates",
+     "type": "bool"
+    },
+    {
+     "default": true,
+     "key": "cleaning.normalize_missing_tokens",
+     "label": "Normalize missing tokens",
+     "type": "bool"
+    },
+    {
+     "default": [
+      "",
+      "NA",
+      "N/A",
+      "null",
+      "None",
+      "?",
+      "-"
+     ],
+     "key": "cleaning.missing_tokens",
+     "label": "Missing tokens",
+     "type": "list"
+    },
+    {
+     "default": true,
+     "key": "cleaning.coerce_numeric_text",
+     "label": "Coerce numeric text",
+     "type": "bool"
+    },
+    {
+     "default": true,
+     "key": "cleaning.drop_constant",
+     "label": "Drop constant",
+     "type": "bool"
+    },
+    {
+     "default": true,
+     "key": "cleaning.drop_id_like",
+     "label": "Drop id like",
+     "type": "bool"
+    },
+    {
+     "default": true,
+     "key": "cleaning.drop_high_missing",
+     "label": "Drop high missing",
+     "type": "bool"
+    },
+    {
+     "default": 0.6,
+     "key": "cleaning.high_missing_threshold",
+     "label": "High missing threshold",
+     "max": 0.95,
+     "min": 0.3,
+     "type": "number"
+    },
+    {
+     "default": true,
+     "key": "cleaning.datetime_features",
+     "label": "Datetime features",
+     "type": "bool"
+    },
+    {
+     "choices": [
+      {
+       "label": "year",
+       "value": "year"
+      },
+      {
+       "label": "month",
+       "value": "month"
+      },
+      {
+       "label": "day",
+       "value": "day"
+      },
+      {
+       "label": "dayofweek",
+       "value": "dayofweek"
+      },
+      {
+       "label": "is_weekend",
+       "value": "is_weekend"
+      },
+      {
+       "label": "hour",
+       "value": "hour"
+      }
+     ],
+     "default": [
+      "year",
+      "month",
+      "day",
+      "dayofweek",
+      "is_weekend"
+     ],
+     "key": "cleaning.datetime_parts",
+     "label": "Datetime parts",
+     "type": "multiselect"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "Drop",
+       "value": "drop"
+      },
+      {
+       "disabled": false,
+       "label": "Warn",
+       "value": "warn"
+      }
+     ],
+     "default": "drop",
+     "key": "cleaning.leakage_suspects",
+     "label": "Leakage suspects",
+     "type": "select"
+    }
+   ],
+   "key": "cleaning",
+   "title": "Cleaning"
+  },
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "Median if skewed (|skew| > 1), otherwise mean",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "Fill missing numbers: Mean",
+       "label": "Mean",
+       "value": "mean"
+      },
+      {
+       "disabled": false,
+       "help": "Fill missing numbers: Median",
+       "label": "Median",
+       "value": "median"
+      },
+      {
+       "disabled": false,
+       "help": "Fill missing numbers: Most frequent",
+       "label": "Most frequent",
+       "value": "most_frequent"
+      },
+      {
+       "disabled": false,
+       "help": "Fill missing numbers: Constant 0",
+       "label": "Constant 0",
+       "value": "constant_zero"
+      },
+      {
+       "disabled": false,
+       "help": "Fill missing numbers: KNN (k=5)",
+       "label": "KNN (k=5)",
+       "value": "knn"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.numeric_imputation",
+     "label": "Fill missing numbers with",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "Most frequent level",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "Fill gaps with the commonest level",
+       "label": "Most frequent",
+       "value": "most_frequent"
+      },
+      {
+       "disabled": false,
+       "help": "Fill gaps with \"__missing__\"",
+       "label": "Own level",
+       "value": "constant_missing"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.categorical_imputation",
+     "label": "Fill missing categories with",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "Flags for columns with more than 5% gaps",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "One 0/1 column per column that had gaps",
+       "label": "Add missing-value flags",
+       "value": "on"
+      },
+      {
+       "disabled": false,
+       "label": "No flags",
+       "value": "off"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.missing_indicators",
+     "label": "Missing indicators",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "IQR capping for columns with outliers, only for models that need scaling",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "Leave outliers as they are",
+       "label": "None",
+       "value": "none"
+      },
+      {
+       "disabled": false,
+       "help": "Clip to 1.5\u00d7IQR beyond the quartiles (rows are kept)",
+       "label": "IQR cap",
+       "value": "iqr_cap"
+      },
+      {
+       "disabled": false,
+       "help": "Clip to mean \u00b1 3\u03c3 (rows are kept)",
+       "label": "z-score cap",
+       "value": "zscore_cap"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.outliers",
+     "label": "Outliers",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "None",
+       "value": "none"
+      },
+      {
+       "disabled": false,
+       "label": "Yeo johnson",
+       "value": "yeo_johnson"
+      }
+     ],
+     "default": "none",
+     "key": "preprocessing.skew_transform",
+     "label": "Skew transform",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "Standard scaling only for models that need it",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "Scale numbers: Standard",
+       "label": "Standard",
+       "value": "standard"
+      },
+      {
+       "disabled": false,
+       "help": "Scale numbers: Min-max",
+       "label": "Min-max",
+       "value": "minmax"
+      },
+      {
+       "disabled": false,
+       "help": "Scale numbers: Robust",
+       "label": "Robust",
+       "value": "robust"
+      },
+      {
+       "disabled": false,
+       "help": "Scale numbers: None",
+       "label": "None",
+       "value": "none"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.scaling",
+     "label": "Scaling",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "One-hot up to the level limit, otherwise target encoding",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "One 0/1 column per level; rare levels (< 1%) are pooled",
+       "label": "One-hot",
+       "value": "onehot"
+      },
+      {
+       "disabled": false,
+       "help": "One integer per level (implies an order)",
+       "label": "Ordinal",
+       "value": "ordinal"
+      },
+      {
+       "disabled": false,
+       "help": "Mean target per level, cross-fitted to avoid leakage",
+       "label": "Target",
+       "value": "target"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.encoding",
+     "label": "Encoding",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "default": 15,
+     "key": "preprocessing.max_onehot_levels",
+     "label": "Max onehot levels",
+     "max": 100,
+     "min": 2,
+     "type": "number"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "None",
+       "value": "none"
+      },
+      {
+       "disabled": false,
+       "label": "Variance",
+       "value": "variance"
+      },
+      {
+       "disabled": false,
+       "label": "Mutual info",
+       "value": "mutual_info"
+      },
+      {
+       "disabled": false,
+       "label": "Model based",
+       "value": "model_based"
+      }
+     ],
+     "default": "none",
+     "key": "preprocessing.feature_selection.method",
+     "label": "Method",
+     "type": "select"
+    },
+    {
+     "default": 80,
+     "key": "preprocessing.feature_selection.keep_percent",
+     "label": "Keep percent",
+     "max": 100,
+     "min": 10,
+     "type": "number"
+    },
+    {
+     "default": false,
+     "key": "preprocessing.pca.enabled",
+     "label": "Enabled",
+     "type": "bool"
+    },
+    {
+     "default": 0.95,
+     "key": "preprocessing.pca.variance",
+     "label": "Variance",
+     "max": 0.99,
+     "min": 0.5,
+     "type": "number"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "help": "Class weights or SMOTE when the minority class is under 20%",
+       "label": "Auto (recommended)",
+       "value": "auto"
+      },
+      {
+       "disabled": false,
+       "help": "Weight classes inversely to their size",
+       "label": "Class weights",
+       "value": "class_weight"
+      },
+      {
+       "disabled": false,
+       "help": "Synthesize minority rows (training folds only)",
+       "label": "SMOTE",
+       "value": "smote"
+      },
+      {
+       "disabled": false,
+       "help": "Drop majority rows (training folds only)",
+       "label": "Undersample",
+       "value": "undersample"
+      },
+      {
+       "disabled": false,
+       "help": "No rebalancing",
+       "label": "None",
+       "value": "none"
+      }
+     ],
+     "default": "auto",
+     "key": "preprocessing.imbalance",
+     "label": "Imbalance",
+     "recommended": "auto",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "None",
+       "value": "none"
+      },
+      {
+       "disabled": false,
+       "help": "Model log1p(target); predictions are converted back",
+       "label": "log(1 + y)",
+       "value": "log1p"
+      },
+      {
+       "disabled": false,
+       "help": "Model a power-transformed target",
+       "label": "Yeo-Johnson",
+       "value": "yeo_johnson"
+      }
+     ],
+     "default": "none",
+     "key": "preprocessing.target_transform",
+     "label": "Transform target",
+     "type": "select"
+    }
+   ],
+   "key": "preprocessing",
+   "title": "Preprocessing"
+  },
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "help": "A single tree: easy to read, easy to overfit",
+       "interpretability": "high",
+       "label": "Decision Tree",
+       "speed": "fast",
+       "value": "decision_tree"
+      },
+      {
+       "help": "Like a random forest with random split points: faster, smoother",
+       "interpretability": "medium",
+       "label": "Extra Trees",
+       "speed": "medium",
+       "value": "extra_trees"
+      },
+      {
+       "help": "Classic sequential boosting (scikit-learn); accurate but slow",
+       "interpretability": "medium",
+       "label": "Gradient Boosting",
+       "speed": "slow",
+       "value": "gradient_boosting"
+      },
+      {
+       "help": "Fast histogram-based boosting; handles missing values natively",
+       "interpretability": "medium",
+       "label": "Hist Gradient Boosting",
+       "speed": "fast",
+       "value": "hist_gradient_boosting"
+      },
+      {
+       "help": "Predicts from the closest training rows; trains on a sample above 20,000 rows",
+       "interpretability": "low",
+       "label": "K-Nearest Neighbours",
+       "speed": "medium",
+       "value": "knn"
+      },
+      {
+       "help": "Fast gradient boosting with leaf-wise trees",
+       "interpretability": "medium",
+       "label": "LightGBM",
+       "speed": "fast",
+       "value": "lightgbm"
+      },
+      {
+       "help": "Regularised linear regression, fast and interpretable",
+       "interpretability": "high",
+       "label": "Ridge Regression",
+       "speed": "fast",
+       "value": "ridge"
+      },
+      {
+       "help": "Linear regression with L1+L2 penalty; covers Lasso (l1_ratio=1)",
+       "interpretability": "high",
+       "label": "Elastic Net",
+       "speed": "fast",
+       "value": "elastic_net"
+      },
+      {
+       "help": "Linear baseline, very interpretable",
+       "interpretability": "high",
+       "label": "Logistic Regression",
+       "speed": "fast",
+       "value": "logistic_regression"
+      },
+      {
+       "help": "Small feed-forward neural network (scikit-learn)",
+       "interpretability": "low",
+       "label": "Neural Network (MLP)",
+       "speed": "slow",
+       "value": "mlp"
+      },
+      {
+       "help": "Very fast probabilistic baseline",
+       "interpretability": "medium",
+       "label": "Gaussian Naive Bayes",
+       "speed": "very fast",
+       "value": "naive_bayes"
+      },
+      {
+       "help": "Many trees voting; robust default for tabular data",
+       "interpretability": "medium",
+       "label": "Random Forest",
+       "speed": "medium",
+       "value": "random_forest"
+      },
+      {
+       "help": "Strong on small and medium data; trains on a sample above 20,000 rows",
+       "interpretability": "low",
+       "label": "Support Vector Machine",
+       "speed": "slow",
+       "value": "svm"
+      },
+      {
+       "help": "Gradient boosting, a strong all-rounder for tabular data",
+       "interpretability": "medium",
+       "label": "XGBoost",
+       "speed": "medium",
+       "value": "xgboost"
+      }
+     ],
+     "default": null,
+     "key": "algorithms",
+     "label": "Algorithms",
+     "recommended": null,
+     "type": "multiselect"
+    }
+   ],
+   "key": "algorithms",
+   "title": "Algorithms"
+  },
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "Optuna",
+       "value": "optuna"
+      },
+      {
+       "disabled": false,
+       "label": "Defaults only",
+       "value": "defaults_only"
+      }
+     ],
+     "default": "optuna",
+     "key": "tuning.mode",
+     "label": "Mode",
+     "type": "select"
+    },
+    {
+     "default": 10,
+     "key": "tuning.budget_minutes",
+     "label": "Budget minutes",
+     "max": 60,
+     "min": 1,
+     "type": "number"
+    },
+    {
+     "default": 50,
+     "key": "tuning.max_trials_per_algorithm",
+     "label": "Max trials per algorithm",
+     "max": 500,
+     "min": 5,
+     "type": "number"
+    }
+   ],
+   "key": "tuning",
+   "title": "Tuning"
+  },
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "label": "ROC AUC",
+       "value": "roc_auc"
+      },
+      {
+       "label": "PR AUC (average precision)",
+       "value": "pr_auc"
+      },
+      {
+       "label": "F1",
+       "value": "f1"
+      },
+      {
+       "label": "Accuracy",
+       "value": "accuracy"
+      },
+      {
+       "label": "Balanced accuracy",
+       "value": "balanced_accuracy"
+      },
+      {
+       "label": "Precision",
+       "value": "precision"
+      },
+      {
+       "label": "Recall",
+       "value": "recall"
+      },
+      {
+       "label": "Matthews correlation",
+       "value": "mcc"
+      },
+      {
+       "label": "F1 (macro)",
+       "value": "f1_macro"
+      },
+      {
+       "label": "F1 (weighted)",
+       "value": "f1_weighted"
+      },
+      {
+       "label": "ROC AUC (one-vs-rest)",
+       "value": "roc_auc_ovr"
+      },
+      {
+       "label": "Log loss",
+       "value": "log_loss"
+      },
+      {
+       "label": "RMSE",
+       "value": "rmse"
+      },
+      {
+       "label": "MAE",
+       "value": "mae"
+      },
+      {
+       "label": "R\u00b2",
+       "value": "r2"
+      },
+      {
+       "label": "Median absolute error",
+       "value": "medae"
+      },
+      {
+       "label": "MAPE",
+       "value": "mape"
+      }
+     ],
+     "default": null,
+     "key": "evaluation.metric",
+     "label": "Ranking metric",
+     "type": "select"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "3",
+       "value": 3
+      },
+      {
+       "disabled": false,
+       "label": "5",
+       "value": 5
+      },
+      {
+       "disabled": false,
+       "label": "10",
+       "value": 10
+      }
+     ],
+     "default": 5,
+     "key": "evaluation.cv_folds",
+     "label": "Cv folds",
+     "type": "select"
+    },
+    {
+     "default": 0.2,
+     "key": "evaluation.test_size",
+     "label": "Test size",
+     "max": 0.4,
+     "min": 0.1,
+     "type": "number"
+    }
+   ],
+   "key": "evaluation",
+   "title": "Evaluation"
+  },
+  {
+   "fields": [
+    {
+     "default": true,
+     "key": "eda.bivariate",
+     "label": "Bivariate",
+     "type": "bool"
+    },
+    {
+     "default": 30,
+     "key": "eda.max_columns",
+     "label": "Max columns",
+     "max": 100,
+     "min": 10,
+     "type": "number"
+    },
+    {
+     "default": 5000,
+     "key": "eda.plot_sample_rows",
+     "label": "Plot sample rows",
+     "max": 50000,
+     "min": 1000,
+     "type": "number"
+    }
+   ],
+   "key": "eda",
+   "title": "EDA"
+  },
+  {
+   "fields": [
+    {
+     "default": true,
+     "key": "explainability.enabled",
+     "label": "Enabled",
+     "type": "bool"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "Best",
+       "value": "best"
+      },
+      {
+       "disabled": false,
+       "label": "Top3",
+       "value": "top3"
+      }
+     ],
+     "default": "best",
+     "key": "explainability.scope",
+     "label": "Scope",
+     "type": "select"
+    },
+    {
+     "default": 5,
+     "key": "explainability.local_samples",
+     "label": "Local samples",
+     "max": 20,
+     "min": 0,
+     "type": "number"
+    }
+   ],
+   "key": "explainability",
+   "title": "Explainability"
+  },
+  {
+   "fields": [
+    {
+     "choices": [
+      {
+       "label": "pdf",
+       "value": "pdf"
+      },
+      {
+       "label": "html",
+       "value": "html"
+      }
+     ],
+     "default": [
+      "pdf",
+      "html"
+     ],
+     "key": "output.report_formats",
+     "label": "Report formats",
+     "type": "multiselect"
+    },
+    {
+     "default": true,
+     "key": "output.include_cleaned_data",
+     "label": "Include cleaned data",
+     "type": "bool"
+    },
+    {
+     "default": true,
+     "key": "output.include_eda_report",
+     "label": "Include eda report",
+     "type": "bool"
+    },
+    {
+     "choices": [
+      {
+       "disabled": false,
+       "label": "Best",
+       "value": "best"
+      },
+      {
+       "disabled": false,
+       "label": "All",
+       "value": "all"
+      }
+     ],
+     "default": "best",
+     "key": "output.models",
+     "label": "Models",
+     "type": "select"
+    }
+   ],
+   "key": "output",
+   "title": "Output"
+  }
+ ],
+ "task_type_detected": null
+}

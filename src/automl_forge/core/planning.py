@@ -129,8 +129,10 @@ def validate(
         errors.append(_err("V-06", "Imbalance handling must be 'auto' or 'none' for regression."))
     if task != "regression" and o.target_transform != "none":
         errors.append(_err("V-07", "A target transform is only available for regression."))
-    if o.target_transform == "log1p" and (
-        stats.get("target_min") is None or stats["target_min"] < 0
+    if (
+        task == "regression"
+        and o.target_transform == "log1p"
+        and (stats.get("target_min") is None or stats["target_min"] < 0)
     ):
         errors.append(_err("V-07", "log1p needs a target with no negative values."))
     # V-08: KNN imputation is quadratic

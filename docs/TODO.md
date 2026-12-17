@@ -205,11 +205,11 @@ pre-commit install; pytest
 **Done when:** every plugin passes the contract test.
 
 ## Phase 10 — Menu Card API: schema, presets, validation, plan preview
-- ☐ Complete `JobConfig` (MENU_CARD.md §14) with `extra="forbid"` and preset default filling
-- ☐ `core/menu.py`: menu schema builder (sections, fields, choices, help, defaults, recommendations, disabled reasons) + built-in presets (MENU_CARD.md §3)
-- ☐ Menu recommendations from the light profile (skew, outlier %, cardinality: already stored since Phase 5)
-- ☐ All validation rules V-01…V-16 and warnings W-01…W-06 (V-16 checked by the job service in Phase 19)
-- ☐ `GET /options/menu`, `/presets` CRUD (`menu_presets` table), `POST /jobs/plan`
+- ☑ Complete `JobConfig` (MENU_CARD.md §14) with `extra="forbid"` and preset default filling
+- ☑ `core/menu.py`: menu schema builder (sections, fields, choices, help, defaults, recommendations, disabled reasons) + built-in presets (MENU_CARD.md §3)
+- ☑ Menu recommendations from the light profile (skew, outlier %, cardinality: already stored since Phase 5)
+- ☑ All validation rules V-01…V-16 and warnings W-01…W-06 (V-16 checked by the job service in Phase 19)
+- ☑ `GET /options/menu`, `/presets` CRUD (`menu_presets` table), `POST /jobs/plan`
 - 🧪 TESTING.md §5.6 (one test per rule and warning, presets × tasks, menu snapshot, preview = agent plan, preset CRUD + IDOR)
 - 🔍 Call `/options/menu` and `/jobs/plan` for Telco with the WALKTHROUGH overrides; output matches MENU_CARD.md §16
 
@@ -365,7 +365,7 @@ pre-commit install; pytest
 | 7 | ☑ | | | | |
 | 8 | ☑ | | | | |
 | 9 | ☑ | | | | |
-| 10 | ☐ | | | | |
+| 10 | ☑ | | | | |
 | 11 | ☐ | | | | |
 | 12 | ☐ | | | | |
 | 13 | ☐ | | | | |

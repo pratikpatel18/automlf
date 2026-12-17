@@ -53,11 +53,11 @@ Trust boundaries:
 - [ ] **S-UP-7** Parsing has a timeout and memory guard. *Status:* memory is bounded by the row/column limits; there is no wall-clock timeout yet (shortcut in `core/loaders.py`). *Verify:* pathological CSV fixture.
 
 ### 2.4 Menu Card input (Phase 10)
-- [ ] **S-MENU-1** Every option is a closed enum (`Literal`) or a bounded number in Pydantic; unknown keys are rejected (`extra="forbid"`). *Verify:* unknown field → 422.
-- [ ] **S-MENU-2** Free-text inputs are limited: `missing_tokens` ≤ 20 × 20 chars; preset/job names ≤ 100/200 chars; column names must exist in the dataset (V-11, V-12). *Verify:* tests.
-- [ ] **S-MENU-3** No option is ever evaluated as code. Options map to registry entries only. Raw hyperparameters are not accepted in v1 (ADR-009). *Verify:* bandit, grep for `eval`/`exec` in CI.
+- [x] **S-MENU-1** Every option is a closed enum (`Literal`) or a bounded number in Pydantic; unknown keys are rejected (`extra="forbid"`). *Verify:* unknown field → 422.
+- [x] **S-MENU-2** Free-text inputs are limited: `missing_tokens` ≤ 20 × 20 chars; preset/job names ≤ 100/200 chars; column names must exist in the dataset (V-11, V-12). *Verify:* tests.
+- [x] **S-MENU-3** No option is ever evaluated as code. Options map to registry entries only. Raw hyperparameters are not accepted in v1 (ADR-009). *Verify:* bandit, grep for `eval`/`exec` in CI.
 - [ ] **S-MENU-4** Expensive options are bounded: `knn` imputation ≤ 100k rows (V-08), one-hot ≤ 100 levels (V-09), budget ≤ 60 min, trials ≤ 500, `MAX_ACTIVE_JOBS_PER_USER` (V-16), rate limits on `/jobs/plan` and `/jobs`. *Verify:* tests.
-- [ ] **S-MENU-5** Saved presets are owner-scoped and validated on save and on use. *Verify:* IDOR + invalid-preset tests.
+- [x] **S-MENU-5** Saved presets are owner-scoped and validated on save and on use. *Verify:* IDOR + invalid-preset tests.
 
 ### 2.5 Output safety (Phases 16–17)
 - [ ] **S-OUT-1** CSV formula injection: cells starting with `=`, `+`, `-`, `@`, tab or CR get a `'` prefix in exported CSVs. *Verify:* `=HYPERLINK(...)` fixture.
