@@ -148,7 +148,7 @@ Implementation notes (Phase 7):
 - A column with any override entry is protected from rules 6–8 and 10; the audit gets one `keep_column` entry (`decided_by=user`) saying which rule it escaped. A column forced to `datetime` is still expanded into parts, even if `datetime_features` is off.
 - Datetime parts that never vary (e.g. `year` for one year of data) are not created when `drop_constant` is on.
 - Numeric text is parsed with `inf` treated as missing. The target is coerced like any column; rows whose target then fails to parse are dropped in the next pass.
-- Careful with the default `missing_tokens`: they include `"None"`, which is a real category in some datasets (Ames `MasVnrType`). The audit shows how many values changed.
+- The default `missing_tokens` leave out `"None"` on purpose: it is a real category in some datasets (Ames `MasVnrType`). Add it in the Menu Card if your data uses it as a placeholder.
 
 ## 5. Splitter Agent — stage `split` (Phase 8)
 - Hold-out split with `evaluation.test_size`:

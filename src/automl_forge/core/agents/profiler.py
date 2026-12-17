@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-DEFAULT_MISSING_TOKENS = ("", "NA", "N/A", "null", "None", "?", "-")
+DEFAULT_MISSING_TOKENS = ("", "NA", "N/A", "null", "?", "-")
 _BOOL_PAIRS = ({"0", "1"}, {"true", "false"}, {"yes", "no"}, {"y", "n"})
 _ID_WORDS = {"id", "uuid", "key", "code", "no", "number"}
 _TYPE_SAMPLE = 2000  # values examined by the datetime/number parse checks

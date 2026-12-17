@@ -78,7 +78,7 @@ Cleaning runs **before** the train/test split and is **stateless**: no statistic
 | *(mandatory)* drop rows with missing target | – | always | `decided_by=system` |
 | `drop_duplicates` | true / false | true | Removes exact duplicate rows |
 | `normalize_missing_tokens` | true / false | true | Turns placeholder strings into missing values |
-| `missing_tokens` | list (≤ 20 items, each ≤ 20 chars) | `["", "NA", "N/A", "null", "None", "?", "-"]` | Matched after trimming whitespace, case-insensitive |
+| `missing_tokens` | list (≤ 20 items, each ≤ 20 chars) | `["", "NA", "N/A", "null", "?", "-"]` | Matched after trimming whitespace, case-insensitive |
 | `coerce_numeric_text` | true / false | true | Converts text columns where ≥ 95% of non-missing values parse as numbers |
 | `drop_constant` | true / false | true | Drops columns with ≤ 1 distinct value |
 | `drop_id_like` | true / false | true | Drops ID-like columns (profiler rule, AGENTS.md §3) |
@@ -253,7 +253,7 @@ EDA is always produced by the `profile` stage (AGENTS.md §3). These options onl
   "cleaning": {
     "drop_duplicates": true,
     "normalize_missing_tokens": true,
-    "missing_tokens": ["", "NA", "N/A", "null", "None", "?", "-"],
+    "missing_tokens": ["", "NA", "N/A", "null", "?", "-"],
     "coerce_numeric_text": true,
     "drop_constant": true,
     "drop_id_like": true,

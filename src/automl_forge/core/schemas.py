@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DATETIME_PARTS = ("year", "month", "day", "dayofweek", "is_weekend", "hour")
 Part = Literal["year", "month", "day", "dayofweek", "is_weekend", "hour"]
-DEFAULT_TOKENS = ["", "NA", "N/A", "null", "None", "?", "-"]
+DEFAULT_TOKENS = ["", "NA", "N/A", "null", "?", "-"]
 
 
 def _default_parts() -> list[Part]:
