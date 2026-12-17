@@ -344,7 +344,7 @@ The minimal valid request is `{ "dataset_id": "...", "target": "Churn" }`. Every
       "steps": [{ "action": "drop_column", "decided_by": "auto", "reason": "ID-like: unique for every row" }] },
     { "name": "TotalCharges", "final_type": "numeric",
       "steps": [
-        { "action": "coerce_numeric", "decided_by": "auto", "reason": "99.8% of values parse as numbers" },
+        { "action": "set_type", "decided_by": "user", "reason": "Column override: numeric" },
         { "action": "impute", "decided_by": "user", "reason": "Column override: median" },
         { "action": "scale", "decided_by": "auto", "reason": "StandardScaler for logistic_regression only" }
       ] }

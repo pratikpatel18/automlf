@@ -106,7 +106,12 @@ def validate(
         if ov.type == "exclude":
             continue
         if name not in cols:
-            errors.append(_err("V-11", f"Override for unknown column '{name}'."))
+            errors.append(
+                _err(
+                    "V-11",
+                    f"Override for '{name}': not a feature column (missing, excluded or dropped).",
+                )
+            )
             continue
         kind = cols[name]["type"]
         allowed = {

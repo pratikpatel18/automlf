@@ -25,7 +25,7 @@ ADULT_COLUMNS = [
 def fetch(url: str) -> bytes:
     if not url.startswith("https://"):
         raise ValueError(url)
-    with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310  (https only, fixed URLs)
+    with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310  # nosec B310 (https only, fixed URLs)
         data = r.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError(f"{url} is larger than {MAX_BYTES} bytes")
