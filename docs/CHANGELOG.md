@@ -15,6 +15,7 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 - Phase 1 — Docker Compose stack (Postgres, MinIO, MLflow, Prefect, API, placeholder worker), `/health`.
 - Phase 2 — settings with prod placeholder check, structlog JSON + redaction, enums and state machines, 13 SQLAlchemy models + Alembic migration `0001`, owner-scoped repositories, S3 wrapper, request-ID middleware, problem+json errors, `/ready`, `integration.yml`.
 - Phase 3 — authentication: bcrypt (cost 12) + password policy, JWT access tokens, rotating refresh tokens with reuse detection, 5-failure lockout, login audit events, slowapi rate limit on auth routes, `current_user` / `admin_user` dependencies. `SECRET_KEY` must be ≥ 48 chars in prod.
+- Phase 5 — profiler: 7 type rules, numeric/categorical/datetime statistics, dataset facts (`profile()`; the light profile now includes inferred types and placeholder tokens count as missing), EDA parts 1–3 and 7 as Plotly specs (`core/eda`: overview, univariate, missingness, correlations).
 - Phase 4 — datasets: streaming upload with body-size cap, extension + magic-byte checks, safe CSV/XLSX/Parquet readers (row/column limits, zip-bomb, macro, external-link and XML-entity rejection), Parquet conversion, light profile, `/datasets` list/get/preview/delete (soft), duplicate-upload flag, ingestion agent, demo datasets + `download_datasets.py` / `seed_demo.py`.
 
 ### Changed

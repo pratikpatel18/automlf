@@ -81,7 +81,7 @@ class Agent(Protocol):
 | `constant` | ≤ 1 distinct non-missing value |
 | `boolean` | exactly 2 distinct values within {0/1, true/false, yes/no, y/n} (case-insensitive) |
 | `datetime` | datetime dtype, or object column where ≥ 90% of non-missing values parse with `pd.to_datetime` **and** < 95% parse as numbers (so years or codes stored as text stay numeric) |
-| `id_like` | unique ratio ≥ 0.95 AND either (text with average length ≤ 50) or (integer AND (name matches `id`, `uuid`, `key`, `code`, `no`, `number` as a word/suffix OR values are strictly monotonic)). Floats are never ID-like |
+| `id_like` | unique ratio ≥ 0.95 AND either (text with average length ≤ 50) or (integer AND (name matches `id`, `uuid`, `key`, `code`, `no`, `number` as a word/suffix OR values are strictly monotonic)). Floats are never ID-like, including decimals stored as text |
 | `text` | object, average length > 50 chars, unique ratio ≥ 0.5 |
 | `numeric` | numeric dtype with > 10 unique values, or text where ≥ 95% of non-missing values parse as numbers |
 | `categorical` | everything else (object/category, or integer with ≤ 10 unique values) |

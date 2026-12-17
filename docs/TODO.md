@@ -146,11 +146,11 @@ pre-commit install; pytest
 **Done when:** all formats upload and preview; all rejection tests pass.
 
 ## Phase 5 — Profiler I: type inference, statistics, univariate & missing-value EDA
-- ☐ `core/agents/profiler.py`: 7 type rules in the order of AGENTS.md §3
-- ☐ Numeric stats (quartiles, skew, kurtosis, IQR outlier %, histogram); categorical stats (top-10, rare); dataset stats
-- ☐ `core/eda/overview.py`, `univariate.py` (histogram + KDE, box plots, bar charts, datetime counts), `missingness.py` (bar, matrix, co-missing correlation), `correlations.py` (Pearson/Spearman, Cramér's V, |r| > 0.9 pairs)
-- ☐ EDA parts 1–4 and 7 (AGENTS.md §3) as Plotly specs + PNG; in-memory copy only
-- ☐ `ProfileReport` schema → `profile.json`; light mode (sampled) reused by upload for the Explore view
+- ☑ `core/agents/profiler.py`: 7 type rules in the order of AGENTS.md §3
+- ☑ Numeric stats (quartiles, skew, kurtosis, IQR outlier %, histogram); categorical stats (top-10, rare); dataset stats
+- ☑ `core/eda/overview.py`, `univariate.py` (histogram + KDE, box plots, bar charts, datetime counts), `missingness.py` (bar, matrix, co-missing correlation), `correlations.py` (Pearson/Spearman, Cramér's V, |r| > 0.9 pairs)
+- ☑ EDA parts 1–3 and 7 (AGENTS.md §3) as Plotly specs; in-memory copy only. Part 4 (target) is in Phase 6; PNG export moves to Phase 16 (reporter)
+- ☑ `ProfileReport` schema → `profile.json`; light mode (sampled) reused by upload for the Explore view
 - 🧪 TESTING.md §5.1 (type rules, stats, edge cases, EDA never mutates input)
 - 🔍 Profile Titanic and Telco in a notebook; types and charts look right
 
@@ -360,7 +360,7 @@ pre-commit install; pytest
 | 2 | ☑ | | | | |
 | 3 | ☑ | | | | |
 | 4 | ☑ | | | | |
-| 5 | ☐ | | | | |
+| 5 | ☑ | | | | |
 | 6 | ☐ | | | | |
 | 7 | ☐ | | | | |
 | 8 | ☐ | | | | |
