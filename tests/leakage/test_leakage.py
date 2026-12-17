@@ -159,3 +159,24 @@ def test_honest_pipeline_is_not_suspiciously_good():
         pipe, X, y, cv=StratifiedKFold(5, shuffle=True, random_state=0), scoring="roc_auc"
     ).mean()
     assert 0.4 < score < 0.6
+
+
+# 6 ---------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("algorithm", ["logistic_regression", "random_forest", "lightgbm"])
+def test_shuffled_labels_cannot_beat_chance(algorithm):
+    """If anything in the train/CV path leaked the target, a shuffled target would still score."""
+    from automl_forge.core import registry
+    from automl_forge.core.agents.trainer import train_algorithm
+
+    X, y, types = make_data("binary", n=600, seed=11)
+    y = pd.Series(np.random.default_rng(0).permutation(y.to_numpy())).reset_index(drop=True)
+    df = X.reset_index(drop=True).assign(y=y)
+    sp = split(df, "y", "binary", seed=2, cv_folds=5)
+    Xtr, Xte, ytr, yte = apply_split(df, "y", sp)
+    plugin = registry.get(algorithm)
+    res = preprocess(Xtr, ytr, types, "binary", PreprocessingOptions(), {}, [plugin], seed=2)
+    r = train_algorithm(
+        plugin, res.make_pipeline, Xtr, ytr, Xte, yte, "binary", metric="roc_auc", seed=2
+    )
+    assert r.status == "succeeded", r.error
+    assert 0.4 <= r.cv_mean <= 0.6, r.cv_scores

@@ -198,6 +198,12 @@ Implementation notes (Phase 9):
 - Models without usable `predict_proba` (SVC) are scored with `metrics.get_scores`: decision values for AUC/PR-AUC, softmax for multiclass AUC, and no log loss.
 - The plugin contract tests use `study.ask()` samples instead of `FixedTrial`.
 
+Implementation notes (Phase 11):
+- `train_algorithm(plugin, make_pipeline, X_train, y_train, X_test, y_test, task, metric=, cv_folds=, seed=, out_dir=, params=)` returns a `ModelResult`; it never raises. `params` (merged over the defaults) is the hook Phase 12's Optuna loop uses.
+- Class labels are encoded from the training split (`ModelResult.classes`, label i = `classes[i]`): the saved pipeline predicts integers, so the inference kit must map them back.
+- If the ranking metric cannot be computed for a model (e.g. `log_loss` on SVC), `cv_mean` is `None` and the model ranks last.
+- Latency is the median of 5 predictions of up to 1,000 test rows, in ms per 1,000 rows. CV runs sequentially, so fit time for 14 algorithms on large data is a Phase 18 (parallel) concern.
+
 ## 8. Evaluator Agent — stage `compare` (Phase 14)
 - **Leaderboard:**
   - ranked by `evaluation.metric`, direction-aware

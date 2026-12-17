@@ -1,22 +1,27 @@
-"""Run the stages built so far on a local file: load, profile, clean, split, preprocess.
+"""Run the stages built so far on a local file: load, profile, clean, split, preprocess, train.
 
     python -m scripts.run_local_pipeline sample_data/telco_churn.csv --target Churn
     python -m scripts.run_local_pipeline data.csv --target y --override SeniorCitizen=categorical
+    python -m scripts.run_local_pipeline sample_data/titanic.csv --target Survived -a random_forest
 
 Results go to `--out` (default `runs/local/<file stem>/`): profile.json, cleaned.parquet,
-cleaned.csv, audit.json, split_indices.json and resolved_plan.json. Later phases add the rest.
+cleaned.csv, audit.json, split_indices.json, resolved_plan.json, results.json and
+models/<algorithm>/pipeline.joblib. Algorithms default to the `balanced` preset; each trains
+once with default parameters (tuning arrives in Phase 12). Later phases add the rest.
 """
 
 import argparse
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
+from automl_forge.core import metrics, registry
 from automl_forge.core.agents.cleaner import CleaningError, clean, save_cleaned
 from automl_forge.core.agents.preprocessor import preprocess
 from automl_forge.core.agents.profiler import ProfileError, TargetError, profile, suggest_task
 from automl_forge.core.agents.splitter import SplitError, apply_split, save_split, split
+from automl_forge.core.agents.trainer import train_algorithm
+from automl_forge.core.job_config import preset_algorithms
 from automl_forge.core.loaders import (
     InvalidDataError,
     UnsupportedFileError,
@@ -38,15 +43,6 @@ EXPECTED = (
 )
 
 
-@dataclass
-class _DemoPlugin:
-    """Stand-ins for the Phase 9 registry: one scale-sensitive and one tree-like algorithm."""
-
-    key: str
-    needs_scaling: bool
-    supports_class_weight: bool = True
-
-
 def run(args: argparse.Namespace) -> int:
     out = args.out or Path("runs/local") / args.file.stem
     overrides = {}
@@ -59,9 +55,11 @@ def run(args: argparse.Namespace) -> int:
     task_type = suggest_task(df[args.target])["task_type"]
     result = clean(df, args.target, overrides=overrides)
     sp = split(result.df, args.target, task_type, seed=args.seed)
-    X_train, _, y_train, _ = apply_split(result.df, args.target, sp)
+    test_part = apply_split(result.df, args.target, sp)
+    X_train, y_train = test_part[0], test_part[2]
     types = {c: t for c, t in result.column_types.items() if c in X_train.columns}
-    plugins = [_DemoPlugin("linear_demo", True), _DemoPlugin("tree_demo", False)]
+    keys = args.algorithm or preset_algorithms("balanced", task_type)
+    plugins = [registry.get(k) for k in keys]
     prep = preprocess(
         X_train,
         y_train,
@@ -70,6 +68,7 @@ def run(args: argparse.Namespace) -> int:
         PreprocessingOptions(),
         overrides,
         plugins,
+        cv_folds=args.cv_folds,
         seed=args.seed,
     )
     out.mkdir(parents=True, exist_ok=True)
@@ -79,11 +78,34 @@ def run(args: argparse.Namespace) -> int:
     (out / "resolved_plan.json").write_text(
         json.dumps(prep.plan.to_dict(), indent=2), encoding="utf-8"
     )
+    metric = args.metric or metrics.default_metric(task_type)
+    X_test, y_test = test_part[1], test_part[3]
+    runs = [
+        train_algorithm(
+            p, prep.make_pipeline, X_train, y_train, X_test, y_test, task_type,
+            metric=metric, cv_folds=args.cv_folds, seed=args.seed, out_dir=out / "models",
+        )
+        for p in plugins
+    ]  # fmt: skip
+    (out / "results.json").write_text(
+        json.dumps([r.to_dict() for r in runs], indent=2, default=str), encoding="utf-8"
+    )
     print(f"task: {task_type}   shape: {result.shape_before} -> {result.shape_after}")
     for a in result.audit + sp.audit + prep.audit:
         print(f"  [{a.decided_by:6}] {a.stage:10} {a.action:18} {a.column or '-':20} {a.reason}")
     warnings = [w["code"] for w in sp.warnings + prep.plan.warnings]
     print(f"train/test: {len(sp.train_idx)}/{len(sp.test_idx)}   warnings: {warnings}")
+    print(
+        f"\n{'algorithm':24}{'cv ' + metric:>14}{'test ' + metric:>14}"
+        f"{'fit s':>8}{'ms/1k':>8}  status"
+    )
+    for r in runs:
+        cv = f"{r.cv_mean:.4f}" if r.cv_mean is not None else "-"
+        test = r.test_metrics.get(metric)
+        t = f"{test:.4f}" if test is not None else "-"
+        fit = f"{r.fit_seconds:.1f}" if r.fit_seconds else "-"
+        lat = f"{r.latency_ms_per_1000:.0f}" if r.latency_ms_per_1000 else "-"
+        print(f"{r.algorithm:24}{cv:>14}{t:>14}{fit:>8}{lat:>8}  {r.status} {r.error or ''}")
     print(f"written to {out}")
     return 0
 
@@ -97,6 +119,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--target", required=True)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("-a", "--algorithm", action="append", metavar="KEY", help="repeatable")
+    ap.add_argument("--metric")
+    ap.add_argument("--cv-folds", type=int, default=5, choices=[3, 5, 10])
     ap.add_argument("--override", action="append", default=[], metavar="COLUMN=TYPE")
     try:
         return run(ap.parse_args(argv))

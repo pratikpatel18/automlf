@@ -216,9 +216,9 @@ pre-commit install; pytest
 **Done when:** any Menu Card configuration can be validated and previewed through the API.
 
 ## Phase 11 — Trainer: cross-validation + local pipeline runner
-- ☐ `trainer.py`: pipeline from the factory, `max_train_rows` sampling, CV, default-params trial, refit, test evaluation with all metrics, latency, size, `pipeline.joblib`
-- ☐ Exception isolation → `failed` result
-- ☐ Local runner v3: … → train (sequential)
+- ☑ `trainer.py`: pipeline from the factory, `max_train_rows` sampling, CV, default-params trial, refit, test evaluation with all metrics, latency, size, `pipeline.joblib`
+- ☑ Exception isolation → `failed` result
+- ☑ Local runner v3: … → train (sequential)
 - 🧪 TESTING.md §5.7 (CV, determinism, failing plugin, sampling) + **§5.4 test 6** (random labels)
 - 🔍 Random Forest on Titanic: test ROC AUC ≈ 0.85
 
@@ -366,7 +366,7 @@ pre-commit install; pytest
 | 8 | ☑ | | | | |
 | 9 | ☑ | | | | |
 | 10 | ☑ | | | | |
-| 11 | ☐ | | | | |
+| 11 | ☑ | | | | |
 | 12 | ☐ | | | | |
 | 13 | ☐ | | | | |
 | 14 | ☐ | | | | |
