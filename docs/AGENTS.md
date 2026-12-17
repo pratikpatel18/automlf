@@ -192,6 +192,12 @@ One trainer per selected algorithm. They run concurrently under Prefect (Phase 1
 
 Exceptions are caught: `model_runs.status = failed` with the error, and other trainers continue.
 
+Implementation notes (Phase 9):
+- Plugins receive integer class labels 0..k-1: the Trainer must label-encode the target (XGBoost requires it) and keep the mapping for the inference kit. Parameters are merged as `{**plugin.default_params(task), **plugin.search_space(trial, task)}`.
+- `mlp` stores its layers as a string (`"64-32"`) so parameters stay JSON; `random_forest` and `extra_trees` default `max_features` per task.
+- Models without usable `predict_proba` (SVC) are scored with `metrics.get_scores`: decision values for AUC/PR-AUC, softmax for multiclass AUC, and no log loss.
+- The plugin contract tests use `study.ask()` samples instead of `FixedTrial`.
+
 ## 8. Evaluator Agent — stage `compare` (Phase 14)
 - **Leaderboard:**
   - ranked by `evaluation.metric`, direction-aware

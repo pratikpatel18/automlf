@@ -22,3 +22,6 @@ plotly~=5.24
 scikit-learn>=1.5,<1.6
 jinja2~=3.1
 imbalanced-learn>=0.12,<0.13
+xgboost>=2.1,<2.2
+lightgbm>=4.5,<4.6
+optuna>=4.0,<5

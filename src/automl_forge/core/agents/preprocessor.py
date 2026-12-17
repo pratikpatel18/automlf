@@ -51,9 +51,11 @@ def training_stats(
         "imbalance_ratio": None,
         "minority_count": None,
         "target_min": None,
+        "target_has_zero": False,
     }
     if task_type == "regression":
         stats["target_min"] = float(np.min(y_train))
+        stats["target_has_zero"] = bool((y_train == 0).any())
     else:
         counts = y_train.value_counts()
         stats["imbalance_ratio"] = float(counts.min() / counts.max())

@@ -27,7 +27,7 @@ extend-exclude = ["docs", "*.md"]
 select = ["E", "F", "I", "UP", "B", "S"]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Security", "fastapi.File"]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Security", "fastapi.File", "fastapi.Query"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/automl_forge/common/config.py" = ["S105"]  # placeholder defaults; prod validator rejects them

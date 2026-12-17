@@ -194,11 +194,11 @@ pre-commit install; pytest
 **Done when:** leakage suite green in CI; every processing option builds and fits.
 
 ## Phase 9 — Algorithm plugin registry + metric registry
-- ☐ `registry/base.py` (`AlgorithmPlugin` with all properties from ARCHITECTURE.md §8), `@register`, auto-discovery
-- ☐ The 14 plugins from MENU_CARD.md §8 with default params + search spaces
-- ☐ `core/metrics.py`: all metrics from MENU_CARD.md §10, directions, defaults
-- ☐ `GET /algorithms`, `GET /metrics`
-- ☐ Validation V-04, V-05 in `planning.py`
+- ☑ `registry/base.py` (`AlgorithmPlugin` with all properties from ARCHITECTURE.md §8), `@register`, auto-discovery
+- ☑ The 14 plugins from MENU_CARD.md §8 with default params + search spaces
+- ☑ `core/metrics.py`: all metrics from MENU_CARD.md §10, directions, defaults
+- ☑ `GET /algorithms`, `GET /metrics`
+- ☑ Validation V-04, V-05 in `planning.py`
 - 🧪 TESTING.md §5.5 (plugin contract test × task, metric correctness, temp plugin registers)
 - 🔍 Swagger lists filtered per task type
 
@@ -364,7 +364,7 @@ pre-commit install; pytest
 | 6 | ☑ | | | | |
 | 7 | ☑ | | | | |
 | 8 | ☑ | | | | |
-| 9 | ☐ | | | | |
+| 9 | ☑ | | | | |
 | 10 | ☐ | | | | |
 | 11 | ☐ | | | | |
 | 12 | ☐ | | | | |

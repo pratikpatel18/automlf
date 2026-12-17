@@ -155,6 +155,46 @@ def validate(
     return errors
 
 
+def validate_selection(
+    algorithms: list[str], metric: str, task_type: str, stats: dict[str, Any]
+) -> list[dict[str, str]]:
+    """V-04 (algorithms) and V-05 (metric). `stats` may carry `target_has_zero`."""
+    from automl_forge.core import metrics as metric_registry
+    from automl_forge.core import registry
+
+    errors: list[dict[str, str]] = []
+    if not algorithms:
+        errors.append(_err("V-04", "Select at least one algorithm."))
+    for dup in sorted({a for a in algorithms if algorithms.count(a) > 1}):
+        errors.append(_err("V-04", f"Algorithm '{dup}' is selected more than once."))
+    for key in dict.fromkeys(algorithms):
+        try:
+            plugin = registry.get(key)
+        except KeyError:
+            errors.append(_err("V-04", f"Unknown algorithm '{key}'."))
+            continue
+        if task_type not in {str(t) for t in plugin.task_types}:
+            errors.append(_err("V-04", f"'{key}' does not support {task_type} tasks."))
+    try:
+        chosen = metric_registry.get(metric)
+    except KeyError:
+        errors.append(_err("V-05", f"Unknown metric '{metric}'."))
+    else:
+        if task_type not in chosen.task_types:
+            errors.append(_err("V-05", f"Metric '{metric}' does not support {task_type} tasks."))
+        elif metric == "mape" and stats.get("target_has_zero"):
+            errors.append(_err("V-05", "MAPE is undefined when the target contains zeros."))
+    return errors
+
+
+def check_selection(
+    algorithms: list[str], metric: str, task_type: str, stats: dict[str, Any]
+) -> None:
+    errors = validate_selection(algorithms, metric, task_type, stats)
+    if errors:
+        raise PlanValidationError(errors)
+
+
 def _minority_in_fold(stats: dict[str, Any], cv_folds: int) -> int:
     return math.floor((stats.get("minority_count") or 0) * (cv_folds - 1) / cv_folds)
 

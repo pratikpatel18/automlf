@@ -124,6 +124,8 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 | PUT | `/presets/{id}` | Update → `200` |
 | DELETE | `/presets/{id}` | → `204` |
 
+`GET /metrics?task_type=binary` returns `[{key, display_name, task_types, greater_is_better, needs_proba, is_default_for}]` in menu order. Both endpoints need a login; an unknown `task_type` gives `422`. Algorithm entries also carry `explainer` (`TREE`/`LINEAR`/`KERNEL`).
+
 `GET /algorithms?task_type=binary`:
 ```json
 [
