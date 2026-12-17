@@ -7,7 +7,7 @@
 Results go to `--out` (default `runs/local/<file stem>/`): profile.json, cleaned.parquet,
 cleaned.csv, audit.json, split_indices.json, resolved_plan.json, results.json and
 models/<algorithm>/pipeline.joblib. Algorithms default to the `balanced` preset; each trains
-once with default parameters (tuning arrives in Phase 12). Later phases add the rest.
+once with default parameters, or tunes with Optuna when `--tune` is given.
 """
 
 import argparse
@@ -30,6 +30,7 @@ from automl_forge.core.loaders import (
 )
 from automl_forge.core.planning import PlanValidationError
 from automl_forge.core.schemas import ColumnOverride, PreprocessingOptions
+from automl_forge.core.tuning import TuningSpec, per_algorithm_timeout
 
 EXPECTED = (
     UnsupportedFileError,
@@ -80,10 +81,15 @@ def run(args: argparse.Namespace) -> int:
     )
     metric = args.metric or metrics.default_metric(task_type)
     X_test, y_test = test_part[1], test_part[3]
+    spec = None
+    if args.tune:
+        seconds = per_algorithm_timeout(args.budget_minutes, len(plugins), 2)
+        spec = TuningSpec("optuna", seconds, args.max_trials)
     runs = [
         train_algorithm(
             p, prep.make_pipeline, X_train, y_train, X_test, y_test, task_type,
-            metric=metric, cv_folds=args.cv_folds, seed=args.seed, out_dir=out / "models",
+            metric=metric, cv_folds=args.cv_folds, seed=args.seed,
+            out_dir=out / "models", tuning=spec,
         )
         for p in plugins
     ]  # fmt: skip
@@ -97,7 +103,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"train/test: {len(sp.train_idx)}/{len(sp.test_idx)}   warnings: {warnings}")
     print(
         f"\n{'algorithm':24}{'cv ' + metric:>14}{'test ' + metric:>14}"
-        f"{'fit s':>8}{'ms/1k':>8}  status"
+        f"{'fit s':>8}{'ms/1k':>8}{'trials':>8}  status"
     )
     for r in runs:
         cv = f"{r.cv_mean:.4f}" if r.cv_mean is not None else "-"
@@ -105,7 +111,10 @@ def run(args: argparse.Namespace) -> int:
         t = f"{test:.4f}" if test is not None else "-"
         fit = f"{r.fit_seconds:.1f}" if r.fit_seconds else "-"
         lat = f"{r.latency_ms_per_1000:.0f}" if r.latency_ms_per_1000 else "-"
-        print(f"{r.algorithm:24}{cv:>14}{t:>14}{fit:>8}{lat:>8}  {r.status} {r.error or ''}")
+        print(
+            f"{r.algorithm:24}{cv:>14}{t:>14}{fit:>8}{lat:>8}{r.n_trials:>8}"
+            f"  {r.status} {r.error or ''}"
+        )
     print(f"written to {out}")
     return 0
 
@@ -121,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("-a", "--algorithm", action="append", metavar="KEY", help="repeatable")
     ap.add_argument("--metric")
+    ap.add_argument("--tune", action="store_true", help="Optuna instead of defaults only")
+    ap.add_argument("--budget-minutes", type=int, default=10)
+    ap.add_argument("--max-trials", type=int, default=50)
     ap.add_argument("--cv-folds", type=int, default=5, choices=[3, 5, 10])
     ap.add_argument("--override", action="append", default=[], metavar="COLUMN=TYPE")
     try:

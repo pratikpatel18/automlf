@@ -225,7 +225,7 @@ pre-commit install; pytest
 **Done when:** any plugin trains and evaluates through the same code path.
 
 ## Phase 12 — Optuna tuning + time-budget manager
-- ☐ `core/tuning.py`: study factory (TPE seeded, MedianPruner), fold-level reporting, budget manager (ARCHITECTURE.md §10), `max_trials_per_algorithm`, `defaults_only` mode, cancel check
+- ☑ `core/tuning.py`: study factory (TPE seeded, MedianPruner), fold-level reporting, budget manager (ARCHITECTURE.md §10), `max_trials_per_algorithm`, `defaults_only` mode, cancel check
 - 🧪 TESTING.md §5.7 (timeout ±20%, pruning, cancel, ≥ 1 trial, `defaults_only` = 1 trial)
 - 🔍 Tuned XGBoost ≥ default XGBoost on Telco
 
@@ -367,7 +367,7 @@ pre-commit install; pytest
 | 9 | ☑ | | | | |
 | 10 | ☑ | | | | |
 | 11 | ☑ | | | | |
-| 12 | ☐ | | | | |
+| 12 | ☑ | | | | |
 | 13 | ☐ | | | | |
 | 14 | ☐ | | | | |
 | 15 | ☐ | | | | |

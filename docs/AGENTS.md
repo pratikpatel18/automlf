@@ -204,6 +204,12 @@ Implementation notes (Phase 11):
 - If the ranking metric cannot be computed for a model (e.g. `log_loss` on SVC), `cv_mean` is `None` and the model ranks last.
 - Latency is the median of 5 predictions of up to 1,000 test rows, in ms per 1,000 rows. CV runs sequentially, so fit time for 14 algorithms on large data is a Phase 18 (parallel) concern.
 
+Implementation notes (Phase 12):
+- `train_algorithm(..., tuning=TuningSpec(...))`: `None` = one default-params trial. `ModelResult` gains `n_trials`, `n_pruned`, `tuning_stopped` (`defaults_only`, `max_trials`, `timeout`, `cancelled`, `no_score`) and `trials` (the Phase 13 MLflow nested runs read this).
+- `max_trials_per_algorithm` counts trial 0. The timeout counts from the start of `tune`, trial 0 included; a trial in flight is aborted at the next fold boundary, so the overrun is at most one fold fit.
+- Trial 0 is not shown to the TPE sampler or the pruner (the defaults are not always inside the search space, e.g. `max_depth=None`), so the first 5 sampled trials are never pruned. The best of trial 0 and all completed trials is refit, which is why a tuned model is never worse than the defaults in CV.
+- The cancel check is a plain callable (`should_cancel`); Phase 18 wires it to the job's cancel flag.
+
 ## 8. Evaluator Agent — stage `compare` (Phase 14)
 - **Leaderboard:**
   - ranked by `evaluation.metric`, direction-aware

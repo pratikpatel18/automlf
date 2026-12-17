@@ -12,6 +12,7 @@ import io
 import statistics
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -26,6 +27,7 @@ from sklearn.preprocessing import LabelEncoder
 
 from automl_forge.core import metrics
 from automl_forge.core.registry.base import AlgorithmPlugin, TaskType
+from automl_forge.core.tuning import TuningSpec, tune
 
 log = structlog.get_logger()
 LATENCY_ROWS = 1000
@@ -38,6 +40,10 @@ class ModelResult:
     status: Literal["succeeded", "failed"]
     params: dict[str, Any] = field(default_factory=dict)
     cv_scores: list[float | None] = field(default_factory=list)
+    n_trials: int = 1
+    n_pruned: int = 0
+    tuning_stopped: str | None = None  # why tuning ended (see tuning.Stop)
+    trials: list[dict[str, Any]] = field(default_factory=list)
     cv_mean: float | None = None
     cv_std: float | None = None
     test_metrics: dict[str, float | None] = field(default_factory=dict)
@@ -81,9 +87,18 @@ def _predict_scores(model: Any, X: pd.DataFrame) -> tuple[Any, Any, Any]:
 
 
 def cross_validate(
-    pipeline: BaseEstimator, X: pd.DataFrame, y: Any, task: str, metric: str, folds: int, seed: int
+    pipeline: BaseEstimator,
+    X: pd.DataFrame,
+    y: Any,
+    task: str,
+    metric: str,
+    folds: int,
+    seed: int,
+    on_fold: Callable[[int, list[float | None]], None] | None = None,
 ) -> list[float | None]:
-    """The ranking metric on each validation fold. Every fold gets a fresh, unfitted clone."""
+    """The ranking metric on each validation fold. Every fold gets a fresh, unfitted clone.
+
+    `on_fold(i, scores_so_far)` runs after each fold; the tuner uses it to prune or stop."""
     cv: Any = (
         KFold(folds, shuffle=True, random_state=seed)
         if task == "regression"
@@ -95,6 +110,8 @@ def cross_validate(
         model = clone(pipeline).fit(X.iloc[tr], y_arr[tr])
         pred, scores, kind = _predict_scores(model, X.iloc[va])
         out.append(metrics.compute(metric, task, y_arr[va], pred, scores, kind))
+        if on_fold:
+            on_fold(len(out) - 1, out)
     return out
 
 
@@ -123,12 +140,15 @@ def train_algorithm(
     seed: int = 42,
     out_dir: Path | None = None,
     params: dict[str, Any] | None = None,
+    tuning: TuningSpec | None = None,
 ) -> ModelResult:
-    """`make_pipeline(plugin, estimator)` comes from the Preprocessor. Never raises."""
+    """`make_pipeline(plugin, estimator)` comes from the Preprocessor. Never raises.
+
+    `tuning=None` trains the plugin's default params once (or `params` merged over them)."""
     result = ModelResult(plugin.key, "failed")
     try:
         return _train(plugin, make_pipeline, X_train, y_train, X_test, y_test, task, metric,
-                      cv_folds, seed, out_dir, params, result)  # fmt: skip
+                      cv_folds, seed, out_dir, params, tuning, result)  # fmt: skip
     except Exception as exc:  # isolation: one broken algorithm must not stop the others
         log.warning("train_failed", algorithm=plugin.key, error=str(exc))
         result.status = "failed"
@@ -151,6 +171,7 @@ def _train(
     seed: int,
     out_dir: Path | None,
     params: dict[str, Any] | None,
+    tuning: TuningSpec | None,
     result: ModelResult,
 ) -> ModelResult:
     if task == "regression":
@@ -160,17 +181,33 @@ def _train(
     X_fit, y_fit, result.sampled_rows = sample_train(
         X_train, y_tr, task, plugin.max_train_rows, seed
     )
-    result.params = {**plugin.default_params(TaskType(task)), **(params or {})}
-    pipeline = make_pipeline(plugin, plugin.build(TaskType(task), result.params, seed))
+    task_type = TaskType(task)
 
-    result.cv_scores = cross_validate(pipeline, X_fit, y_fit, task, metric, cv_folds, seed)
+    def build(p: dict[str, Any]) -> BaseEstimator:
+        return make_pipeline(plugin, plugin.build(task_type, p, seed))
+
+    if tuning is None:
+        result.params = {**plugin.default_params(task_type), **(params or {})}
+        result.cv_scores = cross_validate(
+            build(result.params), X_fit, y_fit, task, metric, cv_folds, seed
+        )
+    else:
+
+        def evaluate(p: dict[str, Any], on_fold: Any) -> list[float | None]:
+            return cross_validate(build(p), X_fit, y_fit, task, metric, cv_folds, seed, on_fold)
+
+        out = tune(plugin, task, metric, seed, evaluate, tuning)
+        result.params, result.cv_scores = out.params, out.cv_scores
+        result.n_trials, result.n_pruned = out.n_trials, out.n_pruned
+        result.tuning_stopped, result.trials = out.stopped, out.trials
+    pipeline = build(result.params)
     scored = [s for s in result.cv_scores if s is not None]
     if scored:
         result.cv_mean = float(np.mean(scored))
         result.cv_std = float(np.std(scored))
 
     t0 = time.perf_counter()
-    model = clone(pipeline).fit(X_fit, y_fit)
+    model = pipeline.fit(X_fit, y_fit)
     result.fit_seconds = time.perf_counter() - t0
 
     pred, scores, kind = _predict_scores(model, X_test)
