@@ -11,6 +11,7 @@ dist/
 .coverage
 htmlcov/
 mlruns/
+runs/
 backups/
 *.dump
 # large benchmark datasets: fetch with scripts/download_datasets.py

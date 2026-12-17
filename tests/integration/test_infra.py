@@ -20,7 +20,7 @@ def test_postgres_has_three_databases(settings):
 
 def test_minio_put_get(settings):
     s3 = boto3.client(
-        "s3", endpoint_url="http://localhost:9000",
+        "s3", endpoint_url="http://127.0.0.1:9000",
         aws_access_key_id=settings.s3_access_key, aws_secret_access_key=settings.s3_secret_key,
     )  # fmt: skip
     s3.put_object(Bucket="datasets", Key="_smoke.txt", Body=b"ok")
@@ -32,16 +32,16 @@ def test_mlflow_creates_experiment(settings):
     import uuid
 
     r = httpx.post(
-        "http://localhost:5000/api/2.0/mlflow/experiments/create",
+        "http://127.0.0.1:5000/api/2.0/mlflow/experiments/create",
         json={"name": "_smoke_" + uuid.uuid4().hex}, timeout=10,
     )  # fmt: skip
     assert r.status_code == 200
 
 
 def test_prefect_health(settings):
-    assert httpx.get("http://localhost:4200/api/health", timeout=5).status_code == 200
+    assert httpx.get("http://127.0.0.1:4200/api/health", timeout=5).status_code == 200
 
 
 def test_api_ready(settings):
-    r = httpx.get("http://localhost:8000/api/v1/ready", timeout=10)
+    r = httpx.get("http://127.0.0.1:8000/api/v1/ready", timeout=10)
     assert r.json() == {"status": "ready"}

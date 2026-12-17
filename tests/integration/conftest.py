@@ -23,10 +23,10 @@ def settings() -> Settings:
     if not Path(".env").exists():
         pytest.skip("no .env")
     try:
-        httpx.get("http://localhost:8000/api/v1/health", timeout=3)
+        httpx.get("http://127.0.0.1:8000/api/v1/health", timeout=3)
     except (httpx.HTTPError, OSError):
         pytest.skip("compose stack not running")
-    return Settings(postgres_host="localhost", s3_endpoint_url="http://localhost:9000")
+    return Settings(postgres_host="127.0.0.1", s3_endpoint_url="http://127.0.0.1:9000")
 
 
 @pytest.fixture(scope="module")

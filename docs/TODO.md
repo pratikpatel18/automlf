@@ -169,12 +169,12 @@ pre-commit install; pytest
 **Done when:** choosing a target returns the right task type via the API, and a full EDA report is produced for the 3 demo datasets.
 
 ## Phase 7 — Cleaner agent + audit log (cleaning options)
-- ☐ `core/context.py` (`JobContext`, `AgentResult`, `AuditEntry` with `decided_by`)
-- ☐ `core/schemas.py`: `CleaningOptions` section of `JobConfig` (MENU_CARD.md §5) + `ColumnOverride.type` (MENU_CARD.md §7)
-- ☐ `core/agents/cleaner.py`: actions 1–10 in the order of AGENTS.md §4, each driven by its toggle; overridden columns protected
-- ☐ `core/transformers/datetime_features.py`
-- ☐ Cleaned Parquet + formula-escaped CSV; audit JSON
-- ☐ `scripts/run_local_pipeline.py` v1: load → profile → clean
+- ☑ `core/context.py` (`JobContext`, `AgentResult`, `AuditEntry` with `decided_by`)
+- ☑ `core/schemas.py`: `CleaningOptions` section of `JobConfig` (MENU_CARD.md §5) + `ColumnOverride.type` (MENU_CARD.md §7)
+- ☑ `core/agents/cleaner.py`: actions 1–10 in the order of AGENTS.md §4, each driven by its toggle; overridden columns protected
+- ☑ `core/transformers/datetime_features.py`
+- ☑ Cleaned Parquet + formula-escaped CSV; audit JSON
+- ☑ `scripts/run_local_pipeline.py` v1: load → profile → clean
 - 🧪 TESTING.md §5.2 (per action, toggles, override protection, property tests)
 - 🔍 Telco: `TotalCharges` numeric, `customerID` dropped, 4 audit entries with the overrides from WALKTHROUGH.md
 
@@ -362,7 +362,7 @@ pre-commit install; pytest
 | 4 | ☑ | | | | |
 | 5 | ☑ | | | | |
 | 6 | ☑ | | | | |
-| 7 | ☐ | | | | |
+| 7 | ☑ | | | | |
 | 8 | ☐ | | | | |
 | 9 | ☐ | | | | |
 | 10 | ☐ | | | | |
