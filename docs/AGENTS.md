@@ -169,6 +169,15 @@ Implementation notes (Phase 7):
 4. Saves `resolved_plan.json` (also stored in `jobs.resolved_plan`) and writes `preprocessing` audit entries.
 5. Returns a **pipeline factory** `make_pipeline(plugin) -> Pipeline` in the order of MENU_CARD.md §6. Each trainer gets a fresh, unfitted pipeline. Model-dependent auto rules (scaling, outlier capping, class weights vs SMOTE) are resolved per plugin.
 
+Implementation notes (Phase 8):
+- `resolve_plan(stats, options, overrides, task_type, plugins, cv_folds=5)` takes the stats dict described at the top of `core/planning.py`; the plan preview (Phase 10) must build the same dict from the light profile. `plugins` need only `key`, `needs_scaling`, `supports_class_weight` (and optionally `explainer`).
+- Splitter: the single-feature tree test uses *balanced* accuracy (> 0.99) so that an extremely imbalanced target is not flagged by every column; it looks at no more than 50,000 training rows (`shortcut:`). Categorical features are tested through their integer codes.
+- Missing-value flags are a separate `MissingIndicator` branch (not `add_indicator`), so cappers and scalers never touch them.
+- Columns with identical choices are grouped into one transformer branch. KNN imputation therefore sees only the columns of its group.
+- Under `auto`, a failed SMOTE feasibility check falls back to no resampling (`decided_by=system`); an explicit `smote` is rejected with V-10.
+- Tuning parameter names are `model__*`, or `regressor__model__*` when a target transform wraps the pipeline.
+- SMOTE runs on the encoded feature space, so one-hot columns are interpolated like numbers.
+
 ## 7. Trainer Agent + Tuner — stage `train` (Phases 11–13)
 One trainer per selected algorithm. They run concurrently under Prefect (Phase 18) and sequentially in the local runner.
 

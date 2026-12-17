@@ -16,3 +16,5 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: mypy
       - run: pytest -m "not integration and not e2e and not slow" --cov --cov-fail-under=0
+      - name: leakage suite (blocking)
+        run: pytest -m leakage

@@ -50,3 +50,38 @@ class ColumnOverride(BaseModel):
     ) = None
     encoding: Literal["onehot", "ordinal", "target"] | None = None
     outliers: Literal["none", "iqr_cap", "zscore_cap"] | None = None
+
+
+class FeatureSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    method: Literal["none", "variance", "mutual_info", "model_based"] = "none"
+    keep_percent: int = Field(default=80, ge=10, le=100)
+
+
+class PCAOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    variance: float = Field(default=0.95, ge=0.50, le=0.99)
+
+
+class PreprocessingOptions(BaseModel):
+    """MENU_CARD.md §6. Everything here is fitted inside the model pipeline."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    numeric_imputation: Literal[
+        "auto", "mean", "median", "most_frequent", "constant_zero", "knn"
+    ] = "auto"
+    categorical_imputation: Literal["auto", "most_frequent", "constant_missing"] = "auto"
+    missing_indicators: Literal["auto", "on", "off"] = "auto"
+    outliers: Literal["auto", "none", "iqr_cap", "zscore_cap"] = "auto"
+    skew_transform: Literal["none", "yeo_johnson"] = "none"
+    scaling: Literal["auto", "standard", "minmax", "robust", "none"] = "auto"
+    encoding: Literal["auto", "onehot", "ordinal", "target"] = "auto"
+    max_onehot_levels: int = Field(default=15, ge=2, le=100)
+    feature_selection: FeatureSelection = Field(default_factory=FeatureSelection)
+    pca: PCAOptions = Field(default_factory=PCAOptions)
+    imbalance: Literal["auto", "class_weight", "smote", "undersample", "none"] = "auto"
+    target_transform: Literal["none", "log1p", "yeo_johnson"] = "none"

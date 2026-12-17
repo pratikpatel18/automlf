@@ -181,13 +181,13 @@ pre-commit install; pytest
 **Done when:** property tests green; every change explained in the audit log.
 
 ## Phase 8 — Splitter + processing-option registry + plan resolver + leakage-safe Preprocessor
-- ☐ `splitter.py`: seeded stratified/random hold-out; leakage suspects on train only; V-03/V-10 on the real split
-- ☐ `core/processing/registry.py` + `steps/*` for every choice in MENU_CARD.md §6
-- ☐ Transformers: `winsorizer.py`, `zscore_capper.py`
-- ☐ `core/schemas.py`: `PreprocessingOptions`, remaining `ColumnOverride` fields (imputation, encoding, outliers), `ResolvedPlan`
-- ☐ `core/planning.py::resolve_plan()`: precedence override > global > auto; auto rules; validation V-06…V-11 (V-01…V-05, V-12…V-16 completed in Phases 9–10)
-- ☐ `preprocessor.py`: training-split stats → `resolve_plan` → pipeline factory in the order of MENU_CARD.md §6 (imblearn pipeline when resampling; `TransformedTargetRegressor` when a target transform is set)
-- ☐ Local runner v2: … → split → preprocess
+- ☑ `splitter.py`: seeded stratified/random hold-out; leakage suspects on train only; V-03/V-10 on the real split
+- ☑ `core/processing/registry.py` + `steps/*` for every choice in MENU_CARD.md §6
+- ☑ Transformers: `winsorizer.py`, `zscore_capper.py`
+- ☑ `core/schemas.py`: `PreprocessingOptions`, remaining `ColumnOverride` fields (imputation, encoding, outliers), `ResolvedPlan`
+- ☑ `core/planning.py::resolve_plan()`: precedence override > global > auto; auto rules; validation V-06…V-11 (V-01…V-05, V-12…V-16 completed in Phases 9–10)
+- ☑ `preprocessor.py`: training-split stats → `resolve_plan` → pipeline factory in the order of MENU_CARD.md §6 (imblearn pipeline when resampling; `TransformedTargetRegressor` when a target transform is set)
+- ☑ Local runner v2: … → split → preprocess
 - 🧪 TESTING.md §5.3, **§5.4 tests 1–5 (leakage, blocking)**, §5.6 (processing options, precedence, combinatorial property test)
 - 🔍 Fit the Telco pipeline + LogisticRegression in a notebook; sensible accuracy
 
@@ -363,7 +363,7 @@ pre-commit install; pytest
 | 5 | ☑ | | | | |
 | 6 | ☑ | | | | |
 | 7 | ☑ | | | | |
-| 8 | ☐ | | | | |
+| 8 | ☑ | | | | |
 | 9 | ☐ | | | | |
 | 10 | ☐ | | | | |
 | 11 | ☐ | | | | |
