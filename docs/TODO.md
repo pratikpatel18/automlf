@@ -157,12 +157,12 @@ pre-commit install; pytest
 **Done when:** correct types for every column of the 3 demo datasets; univariate + missing-value EDA produced.
 
 ## Phase 6 — Profiler II: task detection, feature-vs-target EDA, insights, EDA report
-- ☐ Task-type suggestion; > 50 classes error; target analysis (EDA part 4)
-- ☐ Warnings (missing, constant, ID-like, text, imbalance, leakage hint)
-- ☐ `core/eda/bivariate.py` (box/violin, target rate, scatter + trend; Kruskal–Wallis, chi-square, Cramér's V, Spearman, η²) and `association.py` (mutual-information ranking, `eda.max_columns`, `eda.plot_sample_rows`)
-- ☐ `core/eda/insights.py`: rule-based key insights (AGENTS.md §3)
-- ☐ `eda.json` + `templates/eda_report.html.j2` (autoescape)
-- ☐ `GET /datasets/{id}/target-suggestion`
+- ☑ Task-type suggestion; > 50 classes error; target analysis (EDA part 4)
+- ☑ Warnings (missing, constant, ID-like, text, imbalance, leakage hint)
+- ☑ `core/eda/bivariate.py` (box/violin, target rate, scatter + trend; Kruskal–Wallis, chi-square, Cramér's V, Spearman, η²) and `association.py` (mutual-information ranking, `eda.max_columns`, `eda.plot_sample_rows`)
+- ☑ `core/eda/insights.py`: rule-based key insights (AGENTS.md §3)
+- ☑ `eda.json` + `templates/eda_report.html.j2` (autoescape)
+- ☑ `GET /datasets/{id}/target-suggestion`
 - 🧪 TESTING.md §5.1 (task detection, warnings, EDA statistics vs scipy, insight rules, options, autoescape)
 - 🔍 Open the Telco and House Prices EDA reports; insights make domain sense (e.g. `Contract` ↔ `Churn`)
 
@@ -361,7 +361,7 @@ pre-commit install; pytest
 | 3 | ☑ | | | | |
 | 4 | ☑ | | | | |
 | 5 | ☑ | | | | |
-| 6 | ☐ | | | | |
+| 6 | ☑ | | | | |
 | 7 | ☐ | | | | |
 | 8 | ☐ | | | | |
 | 9 | ☐ | | | | |

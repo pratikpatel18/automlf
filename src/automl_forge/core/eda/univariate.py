@@ -46,10 +46,7 @@ def univariate(
     seed: int = 0,
     max_columns: int = 30,
 ) -> dict[str, Any]:
-    """Charts for at most `max_columns` columns (Phase 6 ranks them by association with the target).
-
-    shortcut: the first N columns in file order are plotted; upgrade when Phase 6 adds the ranking.
-    """
+    """Charts for at most `max_columns` columns, in report order (the caller ranks them)."""
     sample = df if len(df) <= plot_sample_rows else df.sample(plot_sample_rows, random_state=seed)
     out: dict[str, Any] = {}
     for col in report["columns"][:max_columns]:

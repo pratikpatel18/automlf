@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 
 from automl_forge.common.config import Settings
 from automl_forge.common.errors import NotFoundError, UnsupportedMediaError, ValidationFailed
-from automl_forge.core.agents.profiler import light_profile
+from automl_forge.core.agents.profiler import (
+    TargetError,
+    column_warnings,
+    light_profile,
+    suggest_task,
+)
 from automl_forge.core.loaders import (
     InvalidDataError,
     UnsupportedFileError,
@@ -152,6 +157,21 @@ class DatasetService:
         head = batch.to_pandas().head(rows)
         parsed = json.loads(head.to_json(orient="split", date_format="iso"))  # NaN -> null
         return {"columns": parsed["columns"], "rows": parsed["data"]}
+
+    def target_suggestion(self, owner: User, dataset_id: uuid.UUID, target: str) -> dict[str, Any]:
+        """Task type, class balance and warnings for a target (stored Parquet + light profile)."""
+        dataset = self.get(owner, dataset_id)
+        summary = dataset.profile_summary or {}
+        if target not in {c["name"] for c in summary.get("columns", [])}:
+            raise ValidationFailed(f"Unknown column: {target}")
+        data = self.storage.download(self.settings.s3_bucket_datasets, dataset.parquet_key or "")
+        y = pq.read_table(io.BytesIO(data), columns=[target]).to_pandas()[target]
+        try:
+            info = suggest_task(y)
+        except TargetError as exc:
+            raise ValidationFailed(str(exc)) from exc
+        info["warnings"] += column_warnings(summary, target)
+        return info
 
     def delete(self, owner: User, dataset_id: uuid.UUID, ip: str | None, ua: str | None) -> None:
         """Soft delete; `scripts/cleanup_storage.py` removes the objects later (DATABASE.md §6)."""

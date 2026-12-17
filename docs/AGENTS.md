@@ -120,6 +120,8 @@ Plots use a random sample of `eda.plot_sample_rows`; statistics use all rows.
 - high cardinality: > 50 levels (hint: target encoding)
 - imbalance: ratio < 0.2 (hint: the imbalance options)
 
+Implementation notes: mutual information pools categorical levels beyond the 20 most common (MI is biased upward for near-unique columns); informative missingness uses Mann–Whitney instead of chi-square when the target is numeric; the leakage hint checks numeric features only; classification numeric features use η² as their effect size; plots are ranked by mutual information.
+
 **EDA is descriptive only (ADR-021).** It uses the target on the full dataset, so **no automatic decision is based on it**. Decisions that use the target (leakage suspects, auto rules) are computed on the training split by the Splitter and Preprocessor.
 
 ## 4. Cleaner Agent — stage `clean` (Phase 7)

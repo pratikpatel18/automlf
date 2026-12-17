@@ -108,7 +108,7 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 | GET | `/datasets` | List mine (paginated) |
 | GET | `/datasets/{id}` | Metadata + schema + `profile_summary` |
 | GET | `/datasets/{id}/preview?rows=100` | `{columns, rows}`; rows ≤ 500 |
-| GET | `/datasets/{id}/target-suggestion?target=Churn` | `{task_type, n_classes, class_balance, imbalance_ratio, target_min, warnings}` |
+| GET | `/datasets/{id}/target-suggestion?target=Churn` | `{task_type, n_classes, class_balance, imbalance_ratio, target_min, n_missing, warnings}`; `warnings` = `[{code, column, message}]`. `422` for an unknown column or a target with 1 or more than 50 classes (V-03) |
 | DELETE | `/datasets/{id}` | Soft delete dataset + its jobs → `204` |
 
 ## 4. Options & Menu Card

@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from sqlalchemy.orm import Session
 
 from automl_forge.api.deps import current_user, get_storage
-from automl_forge.api.schemas.datasets import DatasetDetail, DatasetOut, DatasetPage, Preview
+from automl_forge.api.schemas.datasets import (
+    DatasetDetail,
+    DatasetOut,
+    DatasetPage,
+    Preview,
+    TargetSuggestion,
+)
 from automl_forge.common.config import Settings, get_settings
 from automl_forge.common.errors import PayloadTooLargeError, ValidationFailed
 from automl_forge.db.models import User
@@ -88,6 +94,16 @@ def preview(
     svc: DatasetService = Depends(_service),
 ) -> Preview:
     return Preview(**svc.preview(user, dataset_id, rows))
+
+
+@router.get("/{dataset_id}/target-suggestion", response_model=TargetSuggestion)
+def target_suggestion(
+    dataset_id: uuid.UUID,
+    target: str = Query(..., min_length=1, max_length=200),
+    user: User = Depends(current_user),
+    svc: DatasetService = Depends(_service),
+) -> TargetSuggestion:
+    return TargetSuggestion(**svc.target_suggestion(user, dataset_id, target))
 
 
 @router.delete("/{dataset_id}", status_code=204)

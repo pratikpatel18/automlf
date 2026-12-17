@@ -35,3 +35,13 @@ class DatasetPage(BaseModel):
 class Preview(BaseModel):
     columns: list[str]
     rows: list[list[Any]]
+
+
+class TargetSuggestion(BaseModel):
+    task_type: str
+    n_classes: int | None
+    class_balance: dict[str, float] | None
+    imbalance_ratio: float | None
+    target_min: float | None
+    n_missing: int
+    warnings: list[dict[str, Any]]

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>EDA report: {{ title }}</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#1f2937}
+h1,h2{border-bottom:1px solid #e5e7eb;padding-bottom:.25rem} h3{margin-top:1.5rem}
+table{border-collapse:collapse} td,th{border:1px solid #e5e7eb;padding:.25rem .6rem;text-align:left}
+.hint{color:#6b7280} .plot{width:100%;height:380px} code{background:#f3f4f6;padding:0 .25rem}
+</style></head><body>
+{% macro plot(spec) %}{% set pid = "p" ~ loop_id() %}<div class="plot" id="{{ pid }}"></div>
+<script>(function(s){Plotly.newPlot("{{ pid }}",s.data,s.layout,{responsive:true});})({{ spec|tojson }});</script>{% endmacro %}
+<h1>EDA report: {{ title }}</h1>
+<p class="hint">Descriptive only. These numbers use the whole dataset including the target, so no automatic decision is based on them.</p>
+
+<h2>Overview</h2>
+<table>
+<tr><th>Rows</th><td>{{ eda.overview.n_rows }}</td></tr><tr><th>Columns</th><td>{{ eda.overview.n_cols }}</td></tr>
+<tr><th>Duplicate rows</th><td>{{ eda.overview.duplicate_rows }}</td></tr>
+<tr><th>Missing</th><td>{{ "%.2f"|format(eda.overview.missing_pct * 100) }}%</td></tr>
+<tr><th>Memory</th><td>{{ eda.overview.memory_mb }} MB</td></tr>
+<tr><th>Column types</th><td>{% for k, v in eda.overview.type_counts.items() %}{{ k }}: {{ v }}{{ ", " if not loop.last }}{% endfor %}</td></tr>
+</table>
+
+{% if eda.task %}<h2>Task</h2>
+<p>Target <code>{{ target }}</code>: <b>{{ eda.task.task_type }}</b>{% if eda.task.n_classes %}, {{ eda.task.n_classes }} classes{% endif %}.</p>{% endif %}
+
+{% if eda.warnings %}<h2>Warnings</h2><ul>{% for w in eda.warnings %}<li><code>{{ w.code }}</code> {{ w.message }}</li>{% endfor %}</ul>{% endif %}
+
+{% if eda.insights %}<h2>Key insights</h2><ul>
+{% for i in eda.insights %}<li>{{ i.message }}{% if i.hint %} <span class="hint">({{ i.hint }})</span>{% endif %}
+<span class="hint">[{{ i.statistic.name }} = {{ i.statistic.value }}]</span></li>{% endfor %}</ul>{% endif %}
+
+{% if eda.target %}<h2>Target</h2>{% for spec in eda.target.plots.values() %}{{ plot(spec) }}{% endfor %}{% endif %}
+
+{% if eda.association and eda.association.plots %}<h2>Association with the target</h2>{{ plot(eda.association.plots.mi) }}{% endif %}
+
+{% if eda.bivariate and eda.bivariate.stats %}<h2>Features vs target</h2>
+<table><tr><th>Column</th><th>Test</th><th>p-value</th><th>Effect</th></tr>
+{% for r in eda.bivariate.stats[:30] %}<tr><td>{{ r.column }}</td><td>{{ r.test }}</td><td>{{ "%.3g"|format(r.p_value) }}</td><td>{{ r.effect_name }} {{ "%.3f"|format(r.effect) }}</td></tr>{% endfor %}</table>
+{% for col, specs in eda.bivariate.plots.items() %}<h3>{{ col }}</h3>{% for spec in specs.values() %}{{ plot(spec) }}{% endfor %}{% endfor %}{% endif %}
+
+<h2>Columns</h2>
+{% for col, specs in eda.univariate.items() %}<h3>{{ col }}</h3>{% for spec in specs.values() %}{{ plot(spec) }}{% endfor %}{% endfor %}
+
+{% if eda.missing.plots %}<h2>Missing values</h2>{% for spec in eda.missing.plots.values() %}{{ plot(spec) }}{% endfor %}{% endif %}
+
+<h2>Correlations</h2>
+{% if eda.correlations.high_pairs %}<table><tr><th>A</th><th>B</th><th>Method</th><th>Value</th></tr>
+{% for r in eda.correlations.high_pairs %}<tr><td>{{ r.a }}</td><td>{{ r.b }}</td><td>{{ r.method }}</td><td>{{ r.value }}</td></tr>{% endfor %}</table>{% endif %}
+{% for spec in eda.correlations.plots.values() %}{{ plot(spec) }}{% endfor %}
+</body></html>

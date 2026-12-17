@@ -262,3 +262,49 @@ def test_failed_storage_leaves_no_row_or_orphans(client, user, db, settings):
     assert db.scalar(text("select count(*) from datasets")) == before
     assert len(storage.stored) == 1
     assert not storage.exists("datasets", storage.stored[0])  # the raw file was cleaned up
+
+
+def _suggest(client, user, ds_id, target):
+    return client.get(
+        f"/api/v1/datasets/{ds_id}/target-suggestion", params={"target": target}, headers=user
+    )
+
+
+def test_target_suggestion(client, user):
+    rows = ["label,score,flag,kind,const"]
+    rows += [
+        f"{'yes' if i % 10 == 0 else 'no'},{i * 1.37},{i % 2},{'abc'[i % 3]},k" for i in range(300)
+    ]
+    ds = _upload(client, user, "\n".join(rows).encode()).json()["id"]
+
+    r = _suggest(client, user, ds, "label").json()
+    assert r["task_type"] == "binary" and r["n_classes"] == 2
+    assert r["class_balance"] == {"no": 0.9, "yes": 0.1}
+    assert r["imbalance_ratio"] == pytest.approx(1 / 9, abs=1e-5)
+    codes = {w["code"] for w in r["warnings"]}
+    assert "imbalance" in codes and "constant" in codes  # const column is a column warning
+
+    assert _suggest(client, user, ds, "score").json()["task_type"] == "regression"
+    assert _suggest(client, user, ds, "score").json()["target_min"] == 0.0
+    assert _suggest(client, user, ds, "kind").json()["task_type"] == "multiclass"
+
+
+def test_target_suggestion_errors(client, user):
+    many = "t\n" + "\n".join(f"c{i}" for i in range(60))
+    ds = _upload(client, user, many.encode()).json()["id"]
+    r = _suggest(client, user, ds, "t")
+    assert r.status_code == 422 and "50" in r.json()["detail"]
+    assert _suggest(client, user, ds, "nope").status_code == 422
+    one = _upload(client, user, b"t\na\na\na\n").json()["id"]
+    assert _suggest(client, user, one, "t").status_code == 422  # one class only
+    assert client.get(f"/api/v1/datasets/{ds}/target-suggestion", headers=user).status_code == 422
+
+
+def test_target_suggestion_is_owner_only(client, user):
+    ds = _upload(client, user).json()["id"]
+    email = f"{uuid.uuid4().hex[:10]}@example.com"
+    client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD})
+    tok = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD}).json()
+    other = {"Authorization": f"Bearer {tok['access_token']}"}
+    assert _suggest(client, other, ds, "age").status_code == 404
+    assert client.get(f"/api/v1/datasets/{ds}/target-suggestion?target=age").status_code == 401

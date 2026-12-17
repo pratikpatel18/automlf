@@ -211,3 +211,151 @@ def light_profile(
     keys = ("name", "dtype", "inferred_type", "n_missing", "n_unique")
     schema: list[dict[str, object]] = [{k: c[k] for k in keys} for c in p["columns"]]
     return schema, p
+
+
+MAX_CLASSES = 50
+REGRESSION_MIN_UNIQUE = 20  # a numeric target with more unique values than this is regression
+LEAKAGE_CORR = 0.98
+
+
+class TargetError(ValueError):
+    """The target cannot be used (validation rule V-03 or a missing/unusable column)."""
+
+
+def target_labels(y: pd.Series, tokens: tuple[str, ...] = DEFAULT_MISSING_TOKENS) -> pd.Series:
+    """Target with placeholder tokens as NaN; numeric text parsed. Rows stay aligned with `y`."""
+    y = normalize_tokens(y, tokens)
+    if y.dtype == object and _num_parse_ratio(y.dropna().astype(str)) >= 0.95 and y.notna().any():
+        return pd.to_numeric(y, errors="coerce")
+    return y
+
+
+def suggest_task(
+    y: pd.Series, task_type: str | None = None, tokens: tuple[str, ...] = DEFAULT_MISSING_TOKENS
+) -> dict[str, Any]:
+    """Task type and class facts for a target column.
+
+    Rules (AGENTS.md §3): numeric with > 20 unique values -> regression; 2 classes -> binary;
+    3-50 classes -> multiclass; more than 50 classes (or only 1) -> TargetError (V-03).
+    A given `task_type` is checked against the data instead of guessed.
+    """
+    y = target_labels(y, tokens)
+    n_missing = int(y.isna().sum())
+    yv = y.dropna()
+    if yv.empty:
+        raise TargetError("The target column has no values.")
+    numeric = pd.api.types.is_numeric_dtype(yv) and not pd.api.types.is_bool_dtype(yv)
+    n_unique = int(yv.nunique())
+    if task_type == "regression" or (
+        task_type is None and numeric and n_unique > REGRESSION_MIN_UNIQUE
+    ):
+        if not numeric:
+            raise TargetError("Regression needs a numeric target.")
+        task, n_classes, balance, ratio = "regression", None, None, None
+    else:
+        if n_unique < 2:
+            raise TargetError(
+                "The target has only one class; classification needs at least 2 (V-03)."
+            )
+        if n_unique > MAX_CLASSES:
+            raise TargetError(
+                f"The target has {n_unique} classes; classification supports at most {MAX_CLASSES} "
+                "(V-03). For a numeric target choose regression."
+            )
+        counts = yv.astype(str).value_counts()
+        balance = {str(k): round(float(v) / len(yv), 6) for k, v in counts.items()}
+        ratio = round(float(counts.min()) / float(counts.max()), 6)
+        n_classes = n_unique
+        inferred = "binary" if n_unique == 2 else "multiclass"
+        if task_type and task_type != inferred:
+            raise TargetError(
+                f"task_type '{task_type}' does not fit a target with {n_unique} classes."
+            )
+        task = inferred
+    out: dict[str, Any] = {
+        "task_type": task,
+        "n_classes": n_classes,
+        "class_balance": balance,
+        "imbalance_ratio": ratio,
+        "target_min": float(yv.min()) if numeric else None,
+        "n_missing": n_missing,
+    }
+    out["warnings"] = target_warnings(out)
+    return out
+
+
+def _warn(code: str, column: str | None, message: str) -> dict[str, Any]:
+    return {"code": code, "column": column, "message": message}
+
+
+def target_warnings(info: dict[str, Any]) -> list[dict[str, Any]]:
+    w: list[dict[str, Any]] = []
+    if info["n_missing"]:
+        w.append(
+            _warn(
+                "target_missing",
+                None,
+                f"{info['n_missing']} rows have no target value and will be dropped.",
+            )
+        )
+    if info["imbalance_ratio"] is not None and info["imbalance_ratio"] < 0.2:
+        w.append(
+            _warn(
+                "imbalance",
+                None,
+                f"Classes are imbalanced (smallest/largest = {info['imbalance_ratio']:.2f}).",
+            )
+        )
+    return w
+
+
+def column_warnings(
+    report: dict[str, Any], target: str | None = None, high_missing: float = 0.6
+) -> list[dict[str, Any]]:
+    """Informational only: warnings never change the data or the plan."""
+    w: list[dict[str, Any]] = []
+    for c in report["columns"]:
+        name, kind = c["name"], c["inferred_type"]
+        if name == target:
+            continue
+        if c["missing_pct"] > high_missing:
+            w.append(_warn("high_missing", name, f"{name} is {c['missing_pct']:.0%} missing."))
+        if kind == "constant":
+            w.append(_warn("constant", name, f"{name} has a single value."))
+        elif kind == "id_like":
+            w.append(_warn("id_like", name, f"{name} looks like an identifier."))
+        elif kind == "text":
+            w.append(_warn("text", name, f"{name} is free text; text columns are not modelled."))
+    return w
+
+
+def leakage_warnings(
+    df: pd.DataFrame, report: dict[str, Any], target: str, info: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Hint only (full data, target used): |corr| > 0.98 with the target. The Splitter decides.
+
+    shortcut: numeric features vs a numeric or binary target; categorical leaks are not checked.
+    """
+    y = target_labels(df[target])
+    if info["task_type"] == "multiclass":
+        return []
+    y = (
+        pd.to_numeric(y, errors="coerce")
+        if info["task_type"] == "regression"
+        else pd.Series(pd.factorize(y)[0], index=y.index).where(y.notna())
+    )
+    w: list[dict[str, Any]] = []
+    for c in report["columns"]:
+        if c["name"] == target or c["inferred_type"] != "numeric":
+            continue
+        x = typed_series(normalize_tokens(df[c["name"]]), "numeric")
+        r = x.corr(y)
+        if pd.notna(r) and abs(r) > LEAKAGE_CORR:
+            w.append(
+                _warn(
+                    "leakage_hint",
+                    c["name"],
+                    f"{c['name']} is almost identical to the target (|r| = {abs(r):.3f}).",
+                )
+            )
+    return w

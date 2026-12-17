@@ -33,7 +33,7 @@ def df():
 
 def test_eda_parts_present_and_json_serialisable(df):
     e = run_eda(df, profile(df))
-    assert set(e) == {"overview", "univariate", "missing", "correlations"}
+    assert set(e) == {"overview", "univariate", "missing", "correlations", "warnings", "insights"}
     json.dumps(e)  # plotly specs and stats must be plain JSON
     assert set(e["univariate"]["a"]) == {"histogram", "box"}
     assert "bar" in e["univariate"]["city"]
