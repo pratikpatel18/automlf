@@ -4,6 +4,7 @@ from typing import Generic, TypeVar
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from automl_forge.common.enums import JOB_TERMINAL, JOB_TRANSITIONS, JobStatus, check_transition
 from automl_forge.common.errors import NotFoundError
@@ -27,18 +28,27 @@ class OwnedRepository(Generic[T]):  # noqa: UP046 (PEP 695 needs py3.12)
         self.session.flush()
         return obj
 
+    def _visible(self) -> list[ColumnElement[bool]]:
+        """Extra WHERE clauses every read applies (e.g. hide soft-deleted rows)."""
+        return []
+
     def get(self, id: uuid.UUID, owner_id: uuid.UUID) -> T | None:
-        obj = self.session.get(self.model, id)
-        return obj if obj is not None and obj.owner_id == owner_id else None  # type: ignore[attr-defined]
+        return self.session.scalar(
+            select(self.model).where(
+                self.model.id == id,  # type: ignore[attr-defined]
+                self.model.owner_id == owner_id,  # type: ignore[attr-defined]
+                *self._visible(),
+            )
+        )
 
     def list(self, owner_id: uuid.UUID, limit: int = 20, offset: int = 0) -> tuple[list[T], int]:
         col = self.model.owner_id  # type: ignore[attr-defined]
         total = self.session.scalar(
-            select(func.count()).select_from(self.model).where(col == owner_id)
+            select(func.count()).select_from(self.model).where(col == owner_id, *self._visible())
         )
         rows = self.session.scalars(
             select(self.model)
-            .where(col == owner_id)
+            .where(col == owner_id, *self._visible())
             .order_by(desc(getattr(self.model, self.order_by)))
             .limit(limit)
             .offset(offset)
@@ -52,6 +62,17 @@ class OwnedRepository(Generic[T]):  # noqa: UP046 (PEP 695 needs py3.12)
 
 class DatasetRepository(OwnedRepository[Dataset]):
     model = Dataset
+
+    def _visible(self) -> list[ColumnElement[bool]]:
+        return [Dataset.status != "deleted"]
+
+    def find_duplicate(self, owner_id: uuid.UUID, sha256: str) -> Dataset | None:
+        return self.session.scalar(
+            select(Dataset)
+            .where(Dataset.owner_id == owner_id, Dataset.sha256 == sha256, *self._visible())
+            .order_by(Dataset.created_at)
+            .limit(1)
+        )
 
 
 class PresetRepository(OwnedRepository[MenuPreset]):

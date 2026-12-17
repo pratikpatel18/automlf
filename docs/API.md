@@ -98,6 +98,9 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 }
 ```
 - The light profile is computed during upload and stored in `profile_summary`.
+- Rejections: `415` wrong type or content not matching the extension, `413` over `MAX_UPLOAD_MB`, `422` unreadable file, too many rows/columns, nested Parquet columns, XLSX with macros / external links / zip-bomb or XML-entity tricks.
+- Only the first sheet of an XLSX is read. Upload rate limit (20/hour) arrives in Phase 22.
+- Uploads are saved untouched; empty CSV fields become missing, but tokens like `NA` or `?` stay text until the Cleaner decides (Menu Card `missing_tokens`).
 - `duplicate_of` holds the ID of an earlier dataset with the same SHA-256, if one exists (warning only).
 
 | Method | Path | Description |

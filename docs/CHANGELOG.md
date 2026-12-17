@@ -15,8 +15,10 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 - Phase 1 — Docker Compose stack (Postgres, MinIO, MLflow, Prefect, API, placeholder worker), `/health`.
 - Phase 2 — settings with prod placeholder check, structlog JSON + redaction, enums and state machines, 13 SQLAlchemy models + Alembic migration `0001`, owner-scoped repositories, S3 wrapper, request-ID middleware, problem+json errors, `/ready`, `integration.yml`.
 - Phase 3 — authentication: bcrypt (cost 12) + password policy, JWT access tokens, rotating refresh tokens with reuse detection, 5-failure lockout, login audit events, slowapi rate limit on auth routes, `current_user` / `admin_user` dependencies. `SECRET_KEY` must be ≥ 48 chars in prod.
+- Phase 4 — datasets: streaming upload with body-size cap, extension + magic-byte checks, safe CSV/XLSX/Parquet readers (row/column limits, zip-bomb, macro, external-link and XML-entity rejection), Parquet conversion, light profile, `/datasets` list/get/preview/delete (soft), duplicate-upload flag, ingestion agent, demo datasets + `download_datasets.py` / `seed_demo.py`.
 
 ### Changed
+- Phase 4 — encoding detection is UTF-8 else cp1252 instead of charset-normalizer (it guessed wrong code pages on short samples; dependency dropped).
 - Phase 1 — MinIO images switched to `chainguard/minio` + `mc` copied from `chainguard/minio-client`; MLflow image pins `sqlalchemy<2.1` (2.1 breaks MLflow 2.17).
 
 ### Fixed (docs)

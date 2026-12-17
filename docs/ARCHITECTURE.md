@@ -276,8 +276,8 @@ mode = defaults_only → exactly 1 trial per algorithm
 | boto3 | 1.35.x | S3/MinIO client | 2 |
 | structlog | 24.x | structured logging | 2 |
 | bcrypt, PyJWT | 4.x / 2.9.x | password hashing (direct; passlib is unmaintained and breaks on bcrypt ≥ 4.1), JWT | 3 |
-| pandas, numpy, pyarrow | 2.2.x / 1.26.x / 17.x | data handling, Parquet | 4 |
-| openpyxl, defusedxml, charset-normalizer | 3.1.x / 0.7.x / 3.x | XLSX, safe XML, encoding detection | 4 |
+| pandas, numpy, pyarrow | 2.x / 1.26.x / 17.x | data handling, Parquet | 4 |
+| openpyxl, defusedxml | 3.1.x / 0.7.x | XLSX, safe XML | 4 |
 | scipy | 1.14.x | statistics (skew, Cramér's V) | 5 |
 | Jinja2, Plotly, matplotlib | 3.1.x / 5.x / 3.9.x | HTML templates, charts | 6 |
 | scikit-learn | ≥ 1.5, < 1.6 | pipelines, transformers (incl. TargetEncoder), models, metrics | 8 |

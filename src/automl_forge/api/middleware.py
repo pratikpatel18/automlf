@@ -1,10 +1,13 @@
 import time
 import uuid
+from collections.abc import Callable
 
 import structlog
+from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = structlog.get_logger()
 
@@ -26,3 +29,52 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
             duration_ms=round((time.perf_counter() - start) * 1000, 1),
         )
         return response
+
+
+class BodyLimitMiddleware:
+    """Rejects request bodies above `max_bytes()` (S-UP-2), also when there is no Content-Length.
+
+    The count happens while the body streams in, so an oversized upload is cut off early and
+    the HTTPException is turned into a 413 problem+json by the app's exception handlers.
+    """
+
+    def __init__(self, app: ASGIApp, max_bytes: Callable[[], int]):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = self.max_bytes()
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if declared.isdigit() and int(declared) > limit:
+            await self._reject(scope, receive, send)
+            return
+        seen = 0
+
+        async def counting_receive() -> Message:
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    raise HTTPException(413, "Request body is too large")
+            return message
+
+        await self.app(scope, counting_receive, send)
+
+    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+        request = Request(scope, receive)
+        response = JSONResponse(
+            {
+                "type": "https://automlforge.dev/errors/payload-too-large",
+                "title": "File too large",
+                "status": 413,
+                "detail": "Request body is too large",
+                "instance": request.url.path,
+            },
+            status_code=413,
+            media_type="application/problem+json",
+        )
+        await response(scope, receive, send)

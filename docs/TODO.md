@@ -133,7 +133,7 @@ pre-commit install; pytest
 
 ## Phase 4 — Dataset upload, ingestion, light profile, demo datasets
 - ☐ Streaming upload with size limit; extension + magic-byte checks (S-UP-1…7)
-- ☐ CSV (charset-normalizer + delimiter sniffing), XLSX (openpyxl read-only + defusedxml), Parquet (pyarrow)
+- ☐ CSV (UTF-8, cp1252 fallback; delimiter sniffing), XLSX (openpyxl read-only + defusedxml), Parquet (pyarrow)
 - ☐ Row/column limits; Parquet conversion; MinIO raw + Parquet; `datasets` row with schema; duplicate SHA-256 warning
 - ☐ Minimal light profile (types, missing, n_unique) → `profile_summary` (extended in Phases 5–6)
 - ☐ `GET /datasets`, `/datasets/{id}`, `/preview`, `DELETE`
@@ -359,7 +359,7 @@ pre-commit install; pytest
 | 1 | ☑ | | | | |
 | 2 | ☑ | | | | |
 | 3 | ☑ | | | | |
-| 4 | ☐ | | | | |
+| 4 | ☑ | | | | |
 | 5 | ☐ | | | | |
 | 6 | ☐ | | | | |
 | 7 | ☐ | | | | |

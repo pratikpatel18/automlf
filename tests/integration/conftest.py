@@ -5,9 +5,16 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import URL, create_engine, text
+from sqlalchemy.orm import Session
 
+from automl_forge.api.deps import get_storage
+from automl_forge.api.main import app
+from automl_forge.api.ratelimit import limiter
 from automl_forge.common.config import Settings
+from automl_forge.db.session import get_session
+from automl_forge.storage.s3 import S3Storage
 
 
 @pytest.fixture(scope="session")
@@ -54,3 +61,26 @@ def migrated_engine(fresh_db_url):
     engine = create_engine(fresh_db_url)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def db(migrated_engine):
+    with Session(migrated_engine, expire_on_commit=False) as s:
+        yield s
+
+
+@pytest.fixture
+def client(migrated_engine, settings):
+    """The real app wired to the throwaway DB and the compose MinIO (host ports)."""
+
+    def override_session():
+        with Session(migrated_engine, expire_on_commit=False) as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_storage] = lambda: S3Storage(settings)
+    limiter.enabled = False  # many auth calls from one IP
+    yield TestClient(app, raise_server_exceptions=False)
+    limiter.enabled = True
+    limiter.reset()
+    app.dependency_overrides.clear()

@@ -7,6 +7,7 @@ from automl_forge.common.config import Settings, get_settings
 from automl_forge.common.errors import ForbiddenError, UnauthorizedError
 from automl_forge.db.models import User
 from automl_forge.db.session import get_session
+from automl_forge.storage.s3 import S3Storage
 
 _bearer = HTTPBearer(auto_error=False)  # auto_error off so we answer with our own problem+json
 
@@ -28,3 +29,7 @@ def admin_user(user: User = Depends(current_user)) -> User:
     if user.role != "admin":
         raise ForbiddenError("Admin role required")
     return user
+
+
+def get_storage() -> S3Storage:
+    return S3Storage()

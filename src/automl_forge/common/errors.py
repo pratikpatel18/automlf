@@ -34,3 +34,11 @@ class UnauthorizedError(AppError):
 
 class ForbiddenError(AppError):
     status, slug, title = 403, "forbidden", "Forbidden"
+
+
+class PayloadTooLargeError(AppError):
+    status, slug, title = 413, "payload-too-large", "File too large"
+
+
+class UnsupportedMediaError(AppError):
+    status, slug, title = 415, "unsupported-media-type", "Unsupported file type"

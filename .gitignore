@@ -13,3 +13,6 @@ htmlcov/
 mlruns/
 backups/
 *.dump
+# large benchmark datasets: fetch with scripts/download_datasets.py
+sample_data/wine_quality.csv
+sample_data/adult_income.csv

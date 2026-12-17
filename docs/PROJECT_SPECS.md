@@ -61,7 +61,7 @@ Make building a trustworthy, explainable ML model on tabular data as easy as fil
 
 ### FR-2 Dataset management
 - FR-2.1 Upload CSV/XLSX/Parquet ≤ `MAX_UPLOAD_MB` (200 MB), ≤ 1,000,000 rows, ≤ 500 columns.
-- FR-2.2 Validate extension + magic bytes; detect encoding (UTF-8 with Latin-1 fallback via charset-normalizer) and delimiter.
+- FR-2.2 Validate extension + magic bytes; detect encoding (UTF-8, else cp1252 as the legacy Western fallback) and delimiter.
 - FR-2.3 Store raw file + Parquet copy in MinIO; metadata + schema in PostgreSQL.
 - FR-2.4 Compute a **light profile** on ≤ 100,000 sampled rows at upload. Store it in `datasets.profile_summary` for the Menu Card.
 - FR-2.5 Preview (first 100 rows, max 500), list, view, delete (soft delete, then storage cleanup).

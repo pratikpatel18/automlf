@@ -1,4 +1,3 @@
-import ipaddress
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
@@ -15,7 +14,8 @@ from automl_forge.api.security import (
 )
 from automl_forge.common.config import Settings
 from automl_forge.common.errors import ConflictError, UnauthorizedError, ValidationFailed
-from automl_forge.db.models import AuditEvent, RefreshToken, User
+from automl_forge.db.models import RefreshToken, User
+from automl_forge.services.audit import record_event
 from automl_forge.services.common_passwords import COMMON_PASSWORDS
 
 MAX_FAILED_LOGINS = 5
@@ -37,13 +37,6 @@ def check_password(password: str, email: str = "") -> None:
             "Password does not meet the policy",
             [{"field": "password", "message": p} for p in problems],
         )
-
-
-def _ip(value: str | None) -> str | None:
-    try:
-        return str(ipaddress.ip_address(value or ""))
-    except ValueError:
-        return None  # e.g. "testclient"; the INET column only accepts real addresses
 
 
 class AuthService:
@@ -141,12 +134,4 @@ class AuthService:
     def _audit(
         self, user: User | None, event: str, ip: str | None, user_agent: str | None, details: dict
     ) -> None:
-        self.session.add(
-            AuditEvent(
-                user_id=user.id if user else None,
-                event=event,
-                ip=_ip(ip),
-                user_agent=(user_agent or "")[:500] or None,
-                details=details,
-            )
-        )
+        record_event(self.session, user.id if user else None, event, ip, user_agent, details)

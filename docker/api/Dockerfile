@@ -9,6 +9,8 @@ RUN pip install -r requirements/base.txt
 COPY pyproject.toml README.md alembic.ini ./
 COPY alembic ./alembic
 COPY src ./src
+COPY scripts ./scripts
+COPY sample_data ./sample_data
 RUN pip install --no-deps .
 USER app
 CMD ["uvicorn", "automl_forge.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
