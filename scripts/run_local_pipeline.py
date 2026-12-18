@@ -1,5 +1,5 @@
 """Run the stages built so far on a local file: load, profile, clean, split, preprocess, train,
-compare, explain, report.
+compare, explain, report, package.
 
     python -m scripts.run_local_pipeline sample_data/telco_churn.csv --target Churn
     python -m scripts.run_local_pipeline data.csv --target y --override SeniorCitizen=categorical
@@ -23,11 +23,14 @@ from automl_forge.core import metrics, registry
 from automl_forge.core.agents.cleaner import CleaningError, clean, save_cleaned
 from automl_forge.core.agents.evaluator import evaluate, save_leaderboard, save_model_plots
 from automl_forge.core.agents.explainer import explain
+from automl_forge.core.agents.packager import PackageInput, build_package
 from automl_forge.core.agents.preprocessor import preprocess
 from automl_forge.core.agents.profiler import ProfileError, TargetError, profile, suggest_task
 from automl_forge.core.agents.reporter import ReportInput, generate_report
 from automl_forge.core.agents.splitter import SplitError, apply_split, save_split, split
 from automl_forge.core.agents.trainer import train_algorithm
+from automl_forge.core.eda import run_eda
+from automl_forge.core.eda.report import render_report
 from automl_forge.core.job_config import preset_algorithms
 from automl_forge.core.loaders import (
     InvalidDataError,
@@ -36,7 +39,13 @@ from automl_forge.core.loaders import (
     read_table,
 )
 from automl_forge.core.planning import PlanValidationError
-from automl_forge.core.schemas import ColumnOverride, ExplainabilityOptions, PreprocessingOptions
+from automl_forge.core.schemas import (
+    CleaningOptions,
+    ColumnOverride,
+    ExplainabilityOptions,
+    OutputOptions,
+    PreprocessingOptions,
+)
 from automl_forge.core.tuning import TuningSpec, per_algorithm_timeout
 from automl_forge.tracking.mlflow_client import Tracker
 
@@ -153,16 +162,17 @@ def run(args: argparse.Namespace) -> int:
         print(f"  [{a.decided_by}] {a.stage} {a.action}: {a.reason}")
     if exp.status == "skipped":
         print(f"\nexplain skipped: {exp.reason}")
+    config = {
+        "target": args.target, "task_type": task_type, "metric": metric,
+        "algorithms": keys, "cv_folds": args.cv_folds, "seed": args.seed,
+        "tuning": {"mode": "optuna" if args.tune else "defaults_only",
+                   "budget_minutes": args.budget_minutes, "max_trials": args.max_trials},
+        "explainability": {"scope": args.explain},
+        "cleaning": CleaningOptions().model_dump(mode="json"),
+        "preprocessing": PreprocessingOptions().model_dump(mode="json"),
+        "column_overrides": {c: o.model_dump(mode="json") for c, o in overrides.items()},
+    }  # fmt: skip
     if args.report_formats:
-        config = {
-            "target": args.target, "task_type": task_type, "metric": metric,
-            "algorithms": keys, "cv_folds": args.cv_folds, "seed": args.seed,
-            "tuning": {"mode": "optuna" if args.tune else "defaults_only",
-                       "budget_minutes": args.budget_minutes, "max_trials": args.max_trials},
-            "explainability": {"scope": args.explain},
-            "preprocessing": PreprocessingOptions().model_dump(mode="json"),
-            "column_overrides": {c: o.model_dump(mode="json") for c, o in overrides.items()},
-        }  # fmt: skip
         rep = generate_report(
             ReportInput(
                 title=args.file.stem, target=args.target, task_type=task_type, metric=metric,
@@ -178,6 +188,30 @@ def run(args: argparse.Namespace) -> int:
             print(f"report: {f}")
         for w in rep.warnings:
             print(f"  warning {w}")
+    if args.package:
+        eda_path = out / "eda_report.html"
+        eda_path.write_text(
+            render_report(run_eda(df, report, target=args.target, task_type=task_type),
+                          args.file.stem, args.target),
+            encoding="utf-8",
+        )  # fmt: skip
+        pkg = build_package(
+            PackageInput(
+                job_id=out.name, config=config, task_type=task_type, target=args.target,
+                output=OutputOptions(report_formats=args.report_formats or ["html"],
+                                     include_cleaned_data=not args.no_cleaned_data,
+                                     models="all" if args.all_models else "best"),
+                metric=metric, cleaning=config["cleaning"], column_types=result.column_types,
+                audit=result.audit + sp.audit + prep.audit, plan=prep.plan.to_dict(),
+                evaluation=ev, results=runs, X_train=X_train,
+                raw_sample=df.drop(columns=[args.target]).head(5), cleaned_df=result.df,
+                split_info=out / "split_indices.json", report_dir=out / "report",
+                eda_report=eda_path, eval_plots_dir=out / "evaluation" / "plots",
+                explain_dir=out / "explain",
+            ),
+            out,
+        )  # fmt: skip
+        print(f"\npackage: {pkg.zip_path}  ({len(pkg.entries)} files)\nsha256:  {pkg.sha256}")
     print(f"written to {out}")
     return 0
 
@@ -201,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
         type=lambda v: [x for x in v.split(",") if x],
         help="comma list of html, pdf (default both); empty skips the report",
     )
+    ap.add_argument("--no-package", dest="package", action="store_false", help="skip the ZIP")
+    ap.add_argument("--all-models", action="store_true", help="put every model in the ZIP")
+    ap.add_argument("--no-cleaned-data", action="store_true", help="leave data/ out of the ZIP")
     ap.add_argument("--mlflow-uri", help="log to MLflow, e.g. file:./mlruns")
     ap.add_argument("--budget-minutes", type=int, default=10)
     ap.add_argument("--max-trials", type=int, default=50)

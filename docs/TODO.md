@@ -266,11 +266,11 @@ pre-commit install; pytest
 **Done when:** a professional report is produced for every run.
 
 ## Phase 17 — Packager: ZIP + inference kit
-- ☐ `packager.py`: ZIP layout from ARCHITECTURE.md §7 shaped by `output.*`; `config.yaml`; `feature_schema.json`; inference templates; pinned requirements; README with trust warning
-- ☐ Self-test subprocess; SHA-256
-- ☐ Local runner complete: upload file → ZIP, without Docker services
-- 🧪 TESTING.md §5.10 (entries per `output.*` combination, self-test, formula escaping, `include_cleaned_data=false`)
-- 🔍 Run `predict.py` from the ZIP in a **fresh** venv in another folder
+- ☑ `packager.py`: ZIP layout from ARCHITECTURE.md §7 shaped by `output.*`; `config.yaml`; `feature_schema.json`; inference templates; pinned requirements; README with trust warning
+- ☑ Self-test subprocess; SHA-256
+- ☑ Local runner complete: upload file → ZIP, without Docker services
+- ☑ 🧪 TESTING.md §5.10 (entries per `output.*` combination, self-test, formula escaping, `include_cleaned_data=false`)
+- ☑ 🔍 `predict.py` run from the unzipped export in a fresh venv (only the exported `requirements.txt` installed, `automl_forge` not importable) on raw Telco rows incl. blank `TotalCharges`
 
 **Done when:** the whole pipeline works end to end with the local runner.
 

@@ -275,6 +275,13 @@ Implementation notes (Phase 16):
 - **Self-test:** runs `inference/predict.py` from the staged folder in a fresh subprocess on 5 test rows. If it fails, the stage fails.
 - Uploads to `exports/`, stores the SHA-256 checksum, creates the `exports` row.
 
+Implementation notes (Phase 17):
+- `build_package(PackageInput, out_dir)` stages the folder, self-tests it, zips it and returns the path, the SHA-256 and the entry list. It does no upload and no `exports` row: that belongs to the Prefect task (Phase 18). The staging folder is always removed, and a failed self-test leaves no ZIP.
+- **Pickles need `automl_forge`.** The pipeline refers to classes such as `BooleanMapper`, so the ZIP vendors the modules a pickle names (found by scanning it) plus their `automl_forge` imports into `inference/automl_forge/`, with empty `__init__.py` files. `predict.py` puts that folder first on `sys.path`. Third-party libraries the pickle needs (xgboost, lightgbm, imbalanced-learn) are detected the same way and pinned.
+- **Cleaning at inference.** Cleaning runs before the split, so the pipeline expects cleaned columns. `feature_schema.json` carries the recipe `predict.py` repeats on raw rows: missing-value tokens, columns that were parsed from numeric text, and datetime columns with their parts. Extra columns are ignored; missing columns become NaN with a warning on stderr. Rows are not dropped and duplicates are not removed.
+- **Self-test:** a subprocess runs `inference/predict.py` on 5 raw rows with `AUTOML_SELFTEST=1`, which makes `predict.py` fail if any `automl_forge` module came from outside the ZIP, so a developer install cannot hide a missing vendored module. It also checks the row count, empty predictions and probabilities summing to 1.
+- Not covered: the `Dockerfile` is not built in tests; `app.py` is only smoke-tested by hand; forced-categorical columns and a `datetime` parse of unusual formats are not replayed exactly (the self-test and a parity unit test cover the common cases).
+
 ## 12. Insight Agent — inside stage `report` (bonus phase B1, optional)
 - Enabled by `INSIGHT_AGENT_ENABLED=true` + provider credentials.
 - **Input (aggregates only):** profile summary, audit log, leaderboard, top-10 SHAP features with direction. No raw rows.

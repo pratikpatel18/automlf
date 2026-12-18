@@ -37,6 +37,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Security", "fastapi.File",
 [tool.mypy]
 python_version = "3.11"
 files = ["src"]
+exclude = ["templates/inference/"]  # shipped into the export ZIP, runs standalone
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
