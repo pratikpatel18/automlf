@@ -8,6 +8,8 @@ Results go to `--out` (default `runs/local/<file stem>/`): profile.json, cleaned
 cleaned.csv, audit.json, split_indices.json, resolved_plan.json, results.json and
 models/<algorithm>/pipeline.joblib. Algorithms default to the `balanced` preset; each trains
 once with default parameters, or tunes with Optuna when `--tune` is given.
+`--mlflow-uri` (e.g. `file:./mlruns` or http://localhost:5000) logs every algorithm and trial to
+MLflow and registers the best model as `job-<id>-best@champion`.
 """
 
 import argparse
@@ -31,6 +33,7 @@ from automl_forge.core.loaders import (
 from automl_forge.core.planning import PlanValidationError
 from automl_forge.core.schemas import ColumnOverride, PreprocessingOptions
 from automl_forge.core.tuning import TuningSpec, per_algorithm_timeout
+from automl_forge.tracking.mlflow_client import Tracker
 
 EXPECTED = (
     UnsupportedFileError,
@@ -93,6 +96,17 @@ def run(args: argparse.Namespace) -> int:
         )
         for p in plugins
     ]  # fmt: skip
+    if args.mlflow_uri:
+        tracker = Tracker(args.mlflow_uri, out.name)
+        ids = {r.algorithm: tracker.log_algorithm(r, metric, X_train) for r in runs}
+        ok = [r for r in runs if r.cv_mean is not None and ids[r.algorithm]]
+        if (
+            ok
+        ):  # Phase 14's evaluator replaces this naive "best CV" pick (and handles lower-is-better)
+            sign = 1 if metrics.get(metric).greater_is_better else -1
+            best = max(ok, key=lambda r: sign * r.cv_mean)
+            uri = tracker.register_champion(ids[best.algorithm])
+            print(f"mlflow: {tracker.experiment}  champion: {uri}")
     (out / "results.json").write_text(
         json.dumps([r.to_dict() for r in runs], indent=2, default=str), encoding="utf-8"
     )
@@ -131,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-a", "--algorithm", action="append", metavar="KEY", help="repeatable")
     ap.add_argument("--metric")
     ap.add_argument("--tune", action="store_true", help="Optuna instead of defaults only")
+    ap.add_argument("--mlflow-uri", help="log to MLflow, e.g. file:./mlruns")
     ap.add_argument("--budget-minutes", type=int, default=10)
     ap.add_argument("--max-trials", type=int, default=50)
     ap.add_argument("--cv-folds", type=int, default=5, choices=[3, 5, 10])

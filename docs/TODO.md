@@ -227,16 +227,16 @@ pre-commit install; pytest
 ## Phase 12 — Optuna tuning + time-budget manager
 - ☑ `core/tuning.py`: study factory (TPE seeded, MedianPruner), fold-level reporting, budget manager (ARCHITECTURE.md §10), `max_trials_per_algorithm`, `defaults_only` mode, cancel check
 - 🧪 TESTING.md §5.7 (timeout ±20%, pruning, cancel, ≥ 1 trial, `defaults_only` = 1 trial)
-- 🔍 Tuned XGBoost ≥ default XGBoost on Telco
+- ☑ 🔍 Tuned XGBoost ≥ default XGBoost on Telco (CV AUC 0.819 → 0.849, test 0.822 → 0.844)
 
 **Done when:** tuning never exceeds its budget and never does worse than the defaults.
 
 ## Phase 13 — MLflow tracking + model registry
-- ☐ `tracking/mlflow_client.py`: experiment `job-<id>`, parent run per algorithm, nested trials, params/metrics/tags, `log_model` with signature + input example
-- ☐ Registry helper: register the best model and set alias `champion` (used in Phase 14)
-- ☐ Graceful degradation if MLflow is down
-- 🧪 TESTING.md §5.7 (MLflow integration)
-- 🔍 MLflow UI: compare trials for one run of the local runner
+- ☑ `tracking/mlflow_client.py`: experiment `job-<id>`, parent run per algorithm, nested trials, params/metrics/tags, `log_model` with signature + input example
+- ☑ Registry helper: register the best model and set alias `champion` (used in Phase 14)
+- ☑ Graceful degradation if MLflow is down
+- ☑ 🧪 TESTING.md §5.7 (MLflow integration)
+- ☑ 🔍 MLflow: 2 algorithms × 8 trials on Telco → 2 parent + 16 nested runs, `champion` alias resolves (checked via client, not the UI)
 
 **Done when:** every trial is visible and comparable in MLflow.
 

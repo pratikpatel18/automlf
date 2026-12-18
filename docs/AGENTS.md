@@ -210,6 +210,12 @@ Implementation notes (Phase 12):
 - Trial 0 is not shown to the TPE sampler or the pruner (the defaults are not always inside the search space, e.g. `max_depth=None`), so the first 5 sampled trials are never pruned. The best of trial 0 and all completed trials is refit, which is why a tuned model is never worse than the defaults in CV.
 - The cancel check is a plain callable (`should_cancel`); Phase 18 wires it to the job's cancel flag.
 
+Implementation notes (Phase 13):
+- `tracking.mlflow_client.Tracker(uri, job_id)` is called *after* training, not inside `train_algorithm`: the trainer stays pure and the Prefect task (Phase 18) logs with retries. It reads `ModelResult.trials` and loads the saved `pipeline.joblib` for `log_model`.
+- Every method returns `None` and logs a warning instead of raising when MLflow is down; an HTTP URI is pinged first so a dead server does not stall on MLflow's retries.
+- `register_champion(run_id)` registers `job-<id>-best` and sets alias `champion`. Choosing *which* run is best is Phase 14's job; the local runner uses a naive best-CV pick.
+- Dependency is `mlflow-skinny` (client only); the server image in `docker/mlflow` keeps the full package.
+
 ## 8. Evaluator Agent — stage `compare` (Phase 14)
 - **Leaderboard:**
   - ranked by `evaluation.metric`, direction-aware

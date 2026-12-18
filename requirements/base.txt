@@ -25,3 +25,4 @@ imbalanced-learn>=0.12,<0.13
 xgboost>=2.1,<2.2
 lightgbm>=4.5,<4.6
 optuna>=4.0,<5
+mlflow-skinny>=2.17,<2.18
