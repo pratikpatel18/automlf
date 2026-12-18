@@ -250,10 +250,10 @@ pre-commit install; pytest
 **Done when:** correct leaderboard + plots for all 3 task types.
 
 ## Phase 15 — Explainer: SHAP + fallback
-- ☐ `explainer.py`: explainer by kind, feature-name mapping, `scope`, `local_samples`, `enabled`, PCA warning, 120 s permutation fallback
-- ☐ Local runner v5: … → explain
-- 🧪 TESTING.md §5.9
-- 🔍 Telco top features make domain sense
+- ☑ `explainer.py`: explainer by kind, feature-name mapping, `scope`, `local_samples`, `enabled`, PCA warning, 120 s permutation fallback
+- ☑ Local runner v5: … → explain
+- ☑ 🧪 TESTING.md §5.9
+- ☑ 🔍 Telco top features make domain sense (contract type, tenure, fiber internet, charges; XGBoost, logistic regression and random forest agree)
 
 **Done when:** every run explains its selected models (SHAP or fallback).
 

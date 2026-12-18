@@ -244,6 +244,13 @@ Implementation notes (Phase 14):
 - **Outputs:** global bar, beeswarm, dependence plots for the top 3 features, `local_samples` waterfall plots, `shap_values.npz`, `top_features.json`.
 - **Timeout** 120 s per model → falls back to `permutation_importance` (audit entry, `decided_by=system`).
 
+Implementation notes (Phase 15):
+- `explain(order, results, X_test, y_test, task, options, out_dir)`: `order` is the leaderboard order (`Evaluation.items`); `scope=best` takes the first succeeded model, `top3` the first three. SHAP runs on the pipeline's transformed features (`pipe[:-1].transform`, names from `get_feature_names_out`); a pipeline without names gets `x0, x1, …`.
+- Explained class: positive class (binary), per-class values averaged for the global ranking (multiclass), plain (regression). Tree models report probabilities, boosters log-odds, so importances compare within a model, not across models.
+- Row caps: tree/linear SHAP explains at most 300 test rows (a 300-tree random forest costs ~0.2 s per row, so 1,000 rows blew the 120 s budget on Telco); Kernel uses a 100-row k-means background and 200 rows.
+- Timeout shortcut: SHAP runs in a daemon thread, which cannot be killed. A timed-out run keeps burning CPU in the background while the permutation fallback runs; move it to a subprocess if that matters.
+- The fallback scores with the estimator's own `score` (accuracy / R²), not the ranking metric, and reports original columns (`feature_space = "original"`).
+
 ## 10. Reporter Agent — stage `report` (Phase 16)
 - Renders `templates/report.html.j2` with autoescape.
 - **Sections:** summary, Menu Card choices, data profile, cleaning & preprocessing log, leaderboard, evaluation, explainability, warnings, reproducibility.

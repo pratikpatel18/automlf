@@ -27,10 +27,12 @@ from automl_forge.core import metrics  # noqa: E402
 class PlotSpec:
     name: str
     title: str
-    kind: str  # "line" | "scatter" | "hist" | "heatmap"
+    kind: str  # "line" | "scatter" | "hist" | "heatmap" | "bar" (horizontal, y = labels)
     xlabel: str = ""
     ylabel: str = ""
-    series: list[dict[str, Any]] = field(default_factory=list)  # {"name", "x", "y", "dash"?}
+    series: list[dict[str, Any]] = field(
+        default_factory=list
+    )  # {"name", "x", "y", "dash"?, "color"?}
     labels: list[str] = field(default_factory=list)  # heatmap axes
     z: list[list[int]] = field(default_factory=list)
 
@@ -117,6 +119,13 @@ def to_plotly(p: PlotSpec) -> go.Figure:
     for s in p.series:
         if p.kind == "hist":
             fig.add_trace(go.Histogram(x=s["x"], name=s["name"], nbinsx=30))
+        elif p.kind == "bar":
+            fig.add_trace(go.Bar(x=s["x"], y=s["y"], orientation="h", name=s["name"]))
+            fig.update_yaxes(autorange="reversed")
+        elif s.get("color") is not None:
+            marker = {"color": s["color"], "colorscale": "RdBu_r", "size": 5, "opacity": 0.7}
+            fig.add_trace(go.Scatter(x=s["x"], y=s["y"], name=s["name"], mode="markers",
+                                     marker=marker))  # fmt: skip
         else:
             mode = "markers" if p.kind == "scatter" and not s["dash"] else "lines"
             line = {"dash": "dash", "color": "grey"} if s["dash"] else None
@@ -139,6 +148,11 @@ def to_png(p: PlotSpec, path: Path) -> None:
         for s in p.series:
             if p.kind == "hist":
                 ax.hist(s["x"], bins=30)
+            elif p.kind == "bar":
+                ax.barh(s["y"], s["x"])
+                ax.invert_yaxis()
+            elif s.get("color") is not None:
+                ax.scatter(s["x"], s["y"], c=s["color"], cmap="RdBu_r", s=8, alpha=0.7)
             elif s["dash"]:
                 ax.plot(s["x"], s["y"], "--", color="grey", label=s["name"])
             elif p.kind == "scatter":
@@ -146,7 +160,7 @@ def to_png(p: PlotSpec, path: Path) -> None:
             else:
                 ax.plot(s["x"], s["y"], label=s["name"])
         ax.set(title=p.title, xlabel=p.xlabel, ylabel=p.ylabel)
-        if p.kind in ("line", "scatter"):
+        if p.kind in ("line", "scatter") and any(s.get("color") is None for s in p.series):
             ax.legend(fontsize=8)
         fig.tight_layout()
         fig.savefig(path, dpi=110)

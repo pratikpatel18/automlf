@@ -1,5 +1,5 @@
 """Run the stages built so far on a local file: load, profile, clean, split, preprocess, train,
-compare.
+compare, explain.
 
     python -m scripts.run_local_pipeline sample_data/telco_churn.csv --target Churn
     python -m scripts.run_local_pipeline data.csv --target y --override SeniorCitizen=categorical
@@ -22,6 +22,7 @@ from pathlib import Path
 from automl_forge.core import metrics, registry
 from automl_forge.core.agents.cleaner import CleaningError, clean, save_cleaned
 from automl_forge.core.agents.evaluator import evaluate, save_leaderboard, save_model_plots
+from automl_forge.core.agents.explainer import explain
 from automl_forge.core.agents.preprocessor import preprocess
 from automl_forge.core.agents.profiler import ProfileError, TargetError, profile, suggest_task
 from automl_forge.core.agents.splitter import SplitError, apply_split, save_split, split
@@ -34,7 +35,7 @@ from automl_forge.core.loaders import (
     read_table,
 )
 from automl_forge.core.planning import PlanValidationError
-from automl_forge.core.schemas import ColumnOverride, PreprocessingOptions
+from automl_forge.core.schemas import ColumnOverride, ExplainabilityOptions, PreprocessingOptions
 from automl_forge.core.tuning import TuningSpec, per_algorithm_timeout
 from automl_forge.tracking.mlflow_client import Tracker
 
@@ -102,6 +103,12 @@ def run(args: argparse.Namespace) -> int:
     ev = evaluate(runs, y_train, y_test, task_type, metric)
     save_leaderboard(ev, out / "evaluation")
     save_model_plots(runs, X_test, y_test, task_type, out / "evaluation" / "plots")
+    exp = explain(
+        [i["algorithm_key"] for i in ev.items], runs, X_test, y_test, task_type,
+        ExplainabilityOptions(enabled=args.explain != "off", scope=args.explain
+                              if args.explain != "off" else "best"),
+        out / "explain", seed=args.seed,
+    )  # fmt: skip
     if args.mlflow_uri:
         tracker = Tracker(args.mlflow_uri, out.name)
         ids = {r.algorithm: tracker.log_algorithm(r, metric, X_train) for r in runs}
@@ -134,6 +141,17 @@ def run(args: argparse.Namespace) -> int:
         print(f"  failed: {x['algorithm_key']}  {x['error']}")
     for w in ev.warnings:
         print(f"  warning [{w['code']}] {w['message']}")
+    for ex in exp.explanations:
+        print(f"\ntop features: {ex.algorithm} ({ex.method}, {ex.feature_space} columns)")
+        for t in ex.top_features[:10]:
+            score = t.get("mean_abs_shap", t.get("importance"))
+            print(f"  {t['rank']:>2}. {t['feature']:40}{score:.4f}")
+        for w in ex.warnings:
+            print(f"  warning {w}")
+    for a in exp.audit:
+        print(f"  [{a.decided_by}] {a.stage} {a.action}: {a.reason}")
+    if exp.status == "skipped":
+        print(f"\nexplain skipped: {exp.reason}")
     print(f"written to {out}")
     return 0
 
@@ -150,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-a", "--algorithm", action="append", metavar="KEY", help="repeatable")
     ap.add_argument("--metric")
     ap.add_argument("--tune", action="store_true", help="Optuna instead of defaults only")
+    ap.add_argument("--explain", choices=["off", "best", "top3"], default="best")
     ap.add_argument("--mlflow-uri", help="log to MLflow, e.g. file:./mlruns")
     ap.add_argument("--budget-minutes", type=int, default=10)
     ap.add_argument("--max-trials", type=int, default=50)
