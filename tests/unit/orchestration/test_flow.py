@@ -200,3 +200,27 @@ def test_the_global_deadline_turns_into_a_timeout(csv, tmp_path):
     with pytest.raises(JobTimeout):
         state.check_cancel()
     assert state.should_stop()
+
+
+def test_local_cli_runs_the_flow_and_writes_the_artifacts(csv, tmp_path, capsys):
+    from automl_forge.orchestration.flows import main
+
+    out = tmp_path / "out"
+    code = main(
+        [
+            "--local",
+            str(csv),
+            "--target",
+            "y",
+            "--preset",
+            "quick",
+            "-a",
+            ALGOS[0],
+            "--out",
+            str(out),
+        ]
+    )
+    assert code == 0
+    assert "succeeded" in capsys.readouterr().out
+    assert any(out.rglob("*.joblib"))
+    assert main(["--local", str(csv), "--target", "nope", "--out", str(tmp_path / "bad")]) == 1
