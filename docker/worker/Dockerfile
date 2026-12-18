@@ -11,5 +11,5 @@ COPY alembic ./alembic
 COPY src ./src
 RUN pip install --no-deps .
 USER app
-# Placeholder until Phase 18 (Prefect worker)
-CMD ["sleep", "infinity"]
+# Registers the work pool and deployment (idempotent), then waits for runs. Two jobs at a time.
+CMD ["sh", "-c", "python -m automl_forge.orchestration.deploy && exec prefect worker start --pool ${PREFECT_WORK_POOL:-automl-pool} --type process --limit 2"]

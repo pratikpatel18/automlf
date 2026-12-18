@@ -6,6 +6,7 @@ The Menu Card (Phase 10) reads this registry, so the UI menu stays in sync.
 
 import importlib
 import pkgutil
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +28,7 @@ class ProcessingOption:
 
 _REGISTRY: dict[tuple[str, str], ProcessingOption] = {}
 _loaded = False
+_lock = threading.Lock()  # parallel trainers all call `get()` on a cold registry
 
 
 def register(option: ProcessingOption) -> ProcessingOption:
@@ -41,11 +43,14 @@ def _load() -> None:
     global _loaded
     if _loaded:
         return
-    _loaded = True
-    from automl_forge.core.processing import steps
+    with _lock:
+        if _loaded:
+            return
+        from automl_forge.core.processing import steps
 
-    for mod in pkgutil.iter_modules(steps.__path__):
-        importlib.import_module(f"{steps.__name__}.{mod.name}")
+        for mod in pkgutil.iter_modules(steps.__path__):
+            importlib.import_module(f"{steps.__name__}.{mod.name}")
+        _loaded = True  # only after everything is registered, or a second thread sees half of it
 
 
 def get(step: str, value: str) -> ProcessingOption:

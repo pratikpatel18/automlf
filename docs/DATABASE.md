@@ -175,7 +175,7 @@ Index: `(job_id, seq)`.
 |---|---|---|
 | id | uuid | PK |
 | job_id | uuid | FK jobs ON DELETE CASCADE |
-| kind | varchar(32) | `profile_json`, `eda_json`, `eda_html`, `cleaned_csv`, `cleaned_parquet`, `resolved_plan`, `leaderboard`, `plot`, `shap`, `model`, `report_html`, `report_pdf`, `model_card`, `insights` |
+| kind | varchar(32) | `profile_json`, `eda_json`, `eda_html`, `cleaned_csv`, `cleaned_parquet`, `resolved_plan`, `leaderboard`, `plot`, `shap`, `model`, `report_html`, `report_pdf`, `model_card`, `insights`, `audit_log`, `split_indices`, `other` |
 | name | varchar(255) | |
 | storage_key | text | |
 | content_type | varchar(100) | |

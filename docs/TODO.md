@@ -261,7 +261,7 @@ pre-commit install; pytest
 - ☑ `templates/report.html.j2` (sections in AGENTS.md §10, including Menu Card choices and resolved plan), WeasyPrint PDF, `model_card.md.j2` (native Windows needs the GTK3 runtime for WeasyPrint; otherwise run PDF tests in the worker container)
 - ☑ Honour `output.report_formats`; local runner v6: … → report
 - ☑ 🧪 TESTING.md §5.10 (sections, PDF, autoescape)
-- ◐ 🔍 Read the PDF: HTML report read via a Chrome screenshot (reads well). The WeasyPrint PDF itself is NOT verified: this Windows machine has no GTK3 runtime. Run `pytest tests/unit/core/test_reporter.py` and open `runs/.../report/report.pdf` in the worker container or after installing GTK3.
+- ☑ 🔍 Read the PDF: produced by the worker container (6 A4 pages, page numbers, tables, charts) and read page by page; found and fixed a duplicate warning and a table overflowing the margin. Native Windows still has no GTK3, so the real-PDF unit test skips there.
 
 **Done when:** a professional report is produced for every run.
 
@@ -275,12 +275,12 @@ pre-commit install; pytest
 **Done when:** the whole pipeline works end to end with the local runner.
 
 ## Phase 18 — Prefect orchestration: DAG, parallel training, retries, live status, cancel
-- ☐ `orchestration/tasks.py`: one task per stage; `stage()` context manager → `job_stages`; `persist()` → MinIO + `cleaning_actions` + `artifacts`
-- ☐ `orchestration/flows.py::automl_flow`: 10 stages, concurrent `train_algorithm.map()` (ThreadPoolTaskRunner, `MAX_PARALLEL_TRAINERS`), I/O retries, global timeout, cancellation, outcome rules (ARCHITECTURE.md §4), `--local` mode
-- ☐ `orchestration/deploy.py` + worker container on pool `automl-pool`; `submit.py`
-- ☐ Live progress: `model_runs.trials_done / best_cv_so_far` updates
-- 🧪 TESTING.md §5.11
-- 🔍 Prefect UI shows the DAG with parallel train tasks; DB stages update live
+- ☑ `orchestration/tasks.py`: one task per stage; `stage()` context manager → `job_stages`; `persist()` → MinIO + `cleaning_actions` + `artifacts`
+- ☑ `orchestration/flows.py::automl_flow`: 10 stages, concurrent `train_algorithm.map()` (ThreadPoolTaskRunner, `MAX_PARALLEL_TRAINERS`), I/O retries, global timeout, cancellation, outcome rules (ARCHITECTURE.md §4), `--local` mode
+- ☑ `orchestration/deploy.py` + worker container on pool `automl-pool`; `submit.py`
+- ☑ Live progress: `model_runs.trials_done / best_cv_so_far` updates
+- ☑ 🧪 TESTING.md §5.11
+- ☑ 🔍 Prefect run for a job submitted through `submit()` and executed by the worker container: state Completed, the two train tasks started 2 ms apart, 21 task runs, DB stages update live (checked through the Prefect API and the DB, not by eye in the UI)
 
 **Done when:** a manually triggered flow run goes end to end with live stage status in the DB.
 

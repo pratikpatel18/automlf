@@ -135,7 +135,7 @@ def build_context(inp: ReportInput) -> dict[str, Any]:
         "config_rows": _flatten(inp.config), "plan_columns": plan_columns,
         "plan_pipelines": plan_pipelines,
         "audit": [asdict(a) if is_dataclass(a) else a for a in inp.audit],
-        "all_warnings": inp.warnings + ev.warnings,
+        "all_warnings": inp.warnings + [w for w in ev.warnings if w not in inp.warnings],
         "eval_images": _images(
             inp.eval_plots_dir / ev.best if inp.eval_plots_dir and ev.best else None, EVAL_PLOTS
         ),
@@ -163,7 +163,7 @@ def _write_pdf(html: str, path: Path) -> str | None:
 
         HTML(string=html).write_pdf(path)
         return None
-    except (ImportError, OSError) as exc:  # WeasyPrint needs GTK3/Pango on the machine
+    except Exception as exc:  # missing GTK3/Pango (OSError) or a library mismatch: PDF is optional
         return f"{type(exc).__name__}: {str(exc)[:200]}"
 
 

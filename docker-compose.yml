@@ -74,9 +74,12 @@ services:
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s, retries: 6 }
     <<: *app
 
-  worker:                                  # placeholder until Phase 18
+  worker:                                  # Prefect process worker on pool automl-pool
     build: { context: ., dockerfile: docker/worker/Dockerfile }
-    depends_on: { api: { condition: service_healthy } }
+    depends_on:
+      api: { condition: service_healthy }
+      prefect-server: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
     deploy: { resources: { limits: { cpus: "3", memory: 6g } } }
     <<: *app
 

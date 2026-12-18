@@ -66,7 +66,7 @@ The test split is used once, for the test column, and never to choose a model.</
 {% for f in evaluation.failed %}<p class="warn">Failed: {{ f.algorithm_key }}: {{ f.error }}</p>{% endfor %}
 
 <h2 id="evaluation">6. Evaluation{% if best %}: {{ best.algorithm_key }}{% endif %}</h2>
-{% if best %}<table><tr>{% for k in best.test_metrics %}<th>{{ k }}</th>{% endfor %}</tr>
+{% if best %}<table><tr>{% for k in best.test_metrics %}<th>{{ k|replace("_", "_<wbr>")|safe if k is string else k }}</th>{% endfor %}</tr>
 <tr>{% for v in best.test_metrics.values() %}<td class="num">{{ v|num }}</td>{% endfor %}</tr></table>{% endif %}
 <div class="figs">{% for title, src in eval_images %}<figure><img src="{{ src }}" alt="{{ title }}"><figcaption>{{ title }}</figcaption></figure>{% endfor %}</div>
 

@@ -63,6 +63,18 @@ class Agent(Protocol):
 - Decides the job outcome: `succeeded` / `partial_success` / `failed` / `cancelled` (ARCHITECTURE.md §4).
 - Contains **no ML logic**.
 
+Implementation notes (Phase 18):
+- `automl_flow(job_id)` reads the job row, builds a `RunState` and calls the stage tasks in order. `local_flow(spec, workdir)` runs the same code with the in-memory `Store`, so tests and `python -m automl_forge.orchestration.flows --local file.csv --target T` need no Postgres or MinIO.
+- **State travels in memory.** Tasks share one `RunState` (DataFrames, split, plan, results) inside the worker process; tasks use `NO_CACHE` and never persist results. Each stage writes its files under `workdir/<folder>` using the artifacts-bucket layout, and a retried `persist_task` uploads that folder (idempotent per storage key).
+- **Status is written in one place**, `stage()`: `running` at entry, `succeeded` / `failed` at exit. A cancel or timeout ends the running stage as `failed` (message `cancelled`). Stages that never started end as `skipped`. `jobs.status`: all trainers failed → `failed`; some failed → `partial_success`; cancel → `cancelled`; explain disabled → only `explain` is `skipped`.
+- **Training** is `train_task.map(keys, unmapped(state))` on a `ThreadPoolTaskRunner(max_workers=MAX_PARALLEL_TRAINERS)`. `model_runs.trials_done / best_cv_so_far` update after every trial through `TuningSpec.on_trial`; a failed progress write is logged, never fatal.
+- **Cancellation** is cooperative: `RunState.should_stop()` asks `jobs.cancel_requested` at most once a second and is the trainers' `should_cancel`; stage boundaries always ask. A job cancelled while still `queued` ends without running a stage.
+- **Retries** (2×, 10 s then 30 s) only on I/O: dataset fetch, artifact uploads, export upload. ML errors are deterministic and never retried. MLflow logging does not retry: `Tracker` already degrades to a warning, because tracking is not essential to the result.
+- **Errors shown to users:** domain errors (`ValueError`, `CleaningError`, `SplitError`, `PlanValidationError`, …) as `<stage>: <message>`. Anything else is logged with its traceback and shown as `<stage>: unexpected <Type> (see the worker log)`, so internals never reach the API.
+- **Global timeout** (`budget_minutes × 1.5 + 10`) is a deadline checked between trials and stages, not a Prefect `timeout_seconds`: a stage that hangs inside native code is not interrupted.
+- The Prefect run ends `Completed` for `succeeded` / `partial_success`, `Failed` for a failed job and `Cancelled` for a cancelled one.
+- The client and server versions differ (`prefect>=3.4,<3.5` here, server image `3-python3.11`); runs work, but pin the server image to the same minor version when upgrading.
+
 ## 2. Ingestion Agent — stage `load` (Phase 4)
 - Loads the dataset Parquet.
 - Applies `data.exclude_columns` (`decided_by=user`).
@@ -261,7 +273,7 @@ Implementation notes (Phase 15):
 Implementation notes (Phase 16):
 - `generate_report(ReportInput, formats, out_dir)` is pure rendering: the caller hands over the profile, resolved plan, audit entries, `Evaluation`, `ExplainResult`, split sizes, seed, warnings and the Menu Card choices as a plain dict. It writes `model_card.md` always and `report.html` / `report.pdf` per `output.report_formats` (the PDF is built from the HTML, so `["pdf"]` alone works).
 - Charts are the PNGs the evaluator and explainer already wrote, embedded as base64 data URIs: the HTML is self-contained and needs no JavaScript, which WeasyPrint cannot run. (The EDA report still loads plotly.js from a CDN.)
-- A PDF that cannot be built (WeasyPrint raises `OSError` when the GTK3/Pango libraries are missing) gives a warning and a `system` audit entry, and the HTML and model card are still written.
+- A PDF that cannot be built gives a warning and a `system` audit entry, and the HTML and model card are still written. That covers a missing GTK3/Pango (`OSError`) and library mismatches: WeasyPrint 62 with pydyf >= 0.11 raises `AttributeError`, which is why `pydyf<0.11` is pinned.
 - The model card is not escaped (it is markdown); it states in the privacy note when the model is k-nearest neighbours, which stores training rows.
 - The Insight Agent is a bonus phase (B1) and is not called yet.
 

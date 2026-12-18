@@ -42,6 +42,9 @@ class StageName(StrEnum):
     PACKAGE = "package"
 
 
+STAGE_ORDER = [s.value for s in StageName]  # the 10 pipeline stages, in order
+
+
 class ModelRunStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"

@@ -92,3 +92,28 @@ def test_model_card_content_and_the_knn_privacy_note(tmp_path):
     assert "0.8000" in card and "heads up" in card and "stores the training rows" not in card
     knn = reporter.render_model_card(make(results=[result("knn")]))
     assert "stores the training rows" in knn and "contains training rows" in knn
+
+
+def test_any_pdf_engine_failure_is_a_warning_not_a_crash(tmp_path, monkeypatch):
+    """WeasyPrint 62 with pydyf >= 0.11 raises AttributeError, not OSError: seen in the worker."""
+    import sys
+    import types
+
+    class Broken:
+        def __init__(self, string):
+            pass
+
+        def write_pdf(self, path):
+            raise AttributeError("'super' object has no attribute 'transform'")
+
+    monkeypatch.setitem(sys.modules, "weasyprint", types.SimpleNamespace(HTML=Broken))
+    res = generate_report(make(), ["html", "pdf"], tmp_path)
+    assert (tmp_path / "report.html").exists() and not (tmp_path / "report.pdf").exists()
+    assert "AttributeError" in res.warnings[0] and res.audit[0].action == "pdf_unavailable"
+
+
+def test_a_warning_passed_in_and_by_the_evaluator_is_listed_once():
+    ev = evaluate([result(cv=0.95, test=0.80)], Y, Y, "binary", "roc_auc")
+    assert ev.warnings  # the overfit gap
+    html = render_html(make(warnings=list(ev.warnings)))
+    assert html.count("overfit_gap") == 1
