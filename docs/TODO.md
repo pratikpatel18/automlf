@@ -241,11 +241,11 @@ pre-commit install; pytest
 **Done when:** every trial is visible and comparable in MLflow.
 
 ## Phase 14 — Evaluator: comparison & leaderboard
-- ☐ `evaluator.py`: direction-aware ranking + tie-breakers, dummy baseline, overfit/weak-signal warnings, registry alias
-- ☐ `core/plots.py`: classification + regression plots (PNG + Plotly JSON)
-- ☐ Leaderboard CSV; local runner v4: … → compare
-- 🧪 TESTING.md §5.8
-- 🔍 Leaderboards for Telco (ROC AUC ↑) and House Prices (RMSE ↓) look correct
+- ☑ `evaluator.py`: direction-aware ranking + tie-breakers, dummy baseline, overfit/weak-signal warnings, registry alias
+- ☑ `core/plots.py`: classification + regression plots (PNG + Plotly JSON)
+- ☑ Leaderboard CSV; local runner v4: … → compare
+- ☑ 🧪 TESTING.md §5.8
+- ☑ 🔍 Telco (ROC AUC ↑) and House Prices (RMSE ↓) leaderboards checked; ROC plot AUC matches the test score
 
 **Done when:** correct leaderboard + plots for all 3 task types.
 

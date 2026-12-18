@@ -227,6 +227,12 @@ Implementation notes (Phase 13):
 - **Warnings:** CV–test gap > 0.10 (overfit/unstable); best model ≤ baseline + 0.02 on the metric scale (weak signal).
 - **Registry:** registers the best pipeline as MLflow model `job-<job_id>-best` with alias `champion`.
 
+Implementation notes (Phase 14):
+- `evaluate(results, y_train, y_test, task, metric)` ranks by **CV score**, never the test score, so the test column stays an unbiased estimate. A model with no CV score (e.g. `log_loss` on SVC) ranks last; failed models go to `failed`.
+- Warning thresholds are absolute for higher-is-better metrics (bounded) and **relative** for lower-is-better ones (RMSE, log loss): an absolute 0.10 gap on RMSE in dollars would fire for every model. Weak signal = the best test score does not beat the baseline by more than 0.02 (relative for lower-is-better).
+- Plots are one-vs-rest per class (binary: the positive class only). Calibration needs probabilities, so decision-value models (SVC) get no calibration plot. A plot failure for one model is logged and skipped.
+- The evaluator does not touch MLflow: the caller registers `Evaluation.best` with `Tracker.register_champion`.
+
 ## 9. Explainer Agent — stage `explain` (Phase 15)
 - **Skipped** if `explainability.enabled = false` or no model succeeded.
 - Explains the best model, or the top 3 if `scope = top3`.

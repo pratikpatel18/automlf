@@ -1,13 +1,15 @@
-"""Run the stages built so far on a local file: load, profile, clean, split, preprocess, train.
+"""Run the stages built so far on a local file: load, profile, clean, split, preprocess, train,
+compare.
 
     python -m scripts.run_local_pipeline sample_data/telco_churn.csv --target Churn
     python -m scripts.run_local_pipeline data.csv --target y --override SeniorCitizen=categorical
     python -m scripts.run_local_pipeline sample_data/titanic.csv --target Survived -a random_forest
 
 Results go to `--out` (default `runs/local/<file stem>/`): profile.json, cleaned.parquet,
-cleaned.csv, audit.json, split_indices.json, resolved_plan.json, results.json and
-models/<algorithm>/pipeline.joblib. Algorithms default to the `balanced` preset; each trains
-once with default parameters, or tunes with Optuna when `--tune` is given.
+cleaned.csv, audit.json, split_indices.json, resolved_plan.json, results.json,
+models/<algorithm>/pipeline.joblib and evaluation/ (leaderboard.csv|json, plots/<algo>/*.png|json).
+Algorithms default to the `balanced` preset; each trains once with default parameters, or tunes
+with Optuna when `--tune` is given.
 `--mlflow-uri` (e.g. `file:./mlruns` or http://localhost:5000) logs every algorithm and trial to
 MLflow and registers the best model as `job-<id>-best@champion`.
 """
@@ -19,6 +21,7 @@ from pathlib import Path
 
 from automl_forge.core import metrics, registry
 from automl_forge.core.agents.cleaner import CleaningError, clean, save_cleaned
+from automl_forge.core.agents.evaluator import evaluate, save_leaderboard, save_model_plots
 from automl_forge.core.agents.preprocessor import preprocess
 from automl_forge.core.agents.profiler import ProfileError, TargetError, profile, suggest_task
 from automl_forge.core.agents.splitter import SplitError, apply_split, save_split, split
@@ -96,16 +99,14 @@ def run(args: argparse.Namespace) -> int:
         )
         for p in plugins
     ]  # fmt: skip
+    ev = evaluate(runs, y_train, y_test, task_type, metric)
+    save_leaderboard(ev, out / "evaluation")
+    save_model_plots(runs, X_test, y_test, task_type, out / "evaluation" / "plots")
     if args.mlflow_uri:
         tracker = Tracker(args.mlflow_uri, out.name)
         ids = {r.algorithm: tracker.log_algorithm(r, metric, X_train) for r in runs}
-        ok = [r for r in runs if r.cv_mean is not None and ids[r.algorithm]]
-        if (
-            ok
-        ):  # Phase 14's evaluator replaces this naive "best CV" pick (and handles lower-is-better)
-            sign = 1 if metrics.get(metric).greater_is_better else -1
-            best = max(ok, key=lambda r: sign * r.cv_mean)
-            uri = tracker.register_champion(ids[best.algorithm])
+        if ev.best and ids[ev.best]:
+            uri = tracker.register_champion(ids[ev.best])
             print(f"mlflow: {tracker.experiment}  champion: {uri}")
     (out / "results.json").write_text(
         json.dumps([r.to_dict() for r in runs], indent=2, default=str), encoding="utf-8"
@@ -115,20 +116,24 @@ def run(args: argparse.Namespace) -> int:
         print(f"  [{a.decided_by:6}] {a.stage:10} {a.action:18} {a.column or '-':20} {a.reason}")
     warnings = [w["code"] for w in sp.warnings + prep.plan.warnings]
     print(f"train/test: {len(sp.train_idx)}/{len(sp.test_idx)}   warnings: {warnings}")
+    arrow = "higher is better" if ev.greater_is_better else "lower is better"
+    print(f"\nleaderboard by CV {metric} ({arrow})")
     print(
-        f"\n{'algorithm':24}{'cv ' + metric:>14}{'test ' + metric:>14}"
-        f"{'fit s':>8}{'ms/1k':>8}{'trials':>8}  status"
+        f"{'#':>3} {'algorithm':24}{'cv':>11}{'+-':>10}{'test':>11}"
+        f"{'fit s':>8}{'ms/1k':>8}{'trials':>8}"
     )
-    for r in runs:
-        cv = f"{r.cv_mean:.4f}" if r.cv_mean is not None else "-"
-        test = r.test_metrics.get(metric)
-        t = f"{test:.4f}" if test is not None else "-"
-        fit = f"{r.fit_seconds:.1f}" if r.fit_seconds else "-"
-        lat = f"{r.latency_ms_per_1000:.0f}" if r.latency_ms_per_1000 else "-"
+    f = lambda v, n=4: f"{v:.{n}f}" if v is not None else "-"  # noqa: E731
+    for i in ev.items:
         print(
-            f"{r.algorithm:24}{cv:>14}{t:>14}{fit:>8}{lat:>8}{r.n_trials:>8}"
-            f"  {r.status} {r.error or ''}"
+            f"{i['rank']:>3} {i['algorithm_key']:24}{f(i['cv_mean']):>11}{f(i['cv_std']):>10}"
+            f"{f(i['test_score']):>11}{f(i['fit_seconds'], 1):>8}"
+            f"{f(i['inference_ms_per_1k'], 0):>8}{i['trials_done']:>8}"
         )
+    print(f"{'':>3} {'dummy baseline':24}{'':>11}{'':>10}{f(ev.baseline['test_score']):>11}")
+    for x in ev.failed:
+        print(f"  failed: {x['algorithm_key']}  {x['error']}")
+    for w in ev.warnings:
+        print(f"  warning [{w['code']}] {w['message']}")
     print(f"written to {out}")
     return 0
 
