@@ -258,6 +258,13 @@ Implementation notes (Phase 15):
 - Writes `model_card.md`: intended use, data, metrics, limitations, privacy note.
 - Calls the Insight Agent if enabled.
 
+Implementation notes (Phase 16):
+- `generate_report(ReportInput, formats, out_dir)` is pure rendering: the caller hands over the profile, resolved plan, audit entries, `Evaluation`, `ExplainResult`, split sizes, seed, warnings and the Menu Card choices as a plain dict. It writes `model_card.md` always and `report.html` / `report.pdf` per `output.report_formats` (the PDF is built from the HTML, so `["pdf"]` alone works).
+- Charts are the PNGs the evaluator and explainer already wrote, embedded as base64 data URIs: the HTML is self-contained and needs no JavaScript, which WeasyPrint cannot run. (The EDA report still loads plotly.js from a CDN.)
+- A PDF that cannot be built (WeasyPrint raises `OSError` when the GTK3/Pango libraries are missing) gives a warning and a `system` audit entry, and the HTML and model card are still written.
+- The model card is not escaped (it is markdown); it states in the privacy note when the model is k-nearest neighbours, which stores training rows.
+- The Insight Agent is a bonus phase (B1) and is not called yet.
+
 ## 11. Packager Agent — stage `package` (Phase 17)
 - Builds the ZIP layout in ARCHITECTURE.md §7, according to the `output.*` options.
 - Writes:

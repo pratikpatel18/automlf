@@ -142,9 +142,11 @@ def to_png(p: PlotSpec, path: Path) -> None:
             ax.imshow(p.z, cmap="Blues")
             ax.set_xticks(range(len(p.labels)), p.labels, rotation=45, ha="right")
             ax.set_yticks(range(len(p.labels)), p.labels)
+            top = max(max(r) for r in p.z) or 1
             for i, row in enumerate(p.z):
                 for j, v in enumerate(row):
-                    ax.text(j, i, str(v), ha="center", va="center")
+                    shade = "white" if v > top / 2 else "black"  # readable on dark cells
+                    ax.text(j, i, str(v), ha="center", va="center", color=shade)
         for s in p.series:
             if p.kind == "hist":
                 ax.hist(s["x"], bins=30)

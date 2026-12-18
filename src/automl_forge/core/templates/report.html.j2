@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AutoML Forge report: {{ title }}</title>
+<style>
+@page{size:A4;margin:18mm 16mm 18mm 16mm;@bottom-center{content:counter(page) " / " counter(pages);font-size:9pt;color:#6b7280}}
+body{font:10.5pt/1.45 system-ui,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f2937;max-width:980px;margin:0 auto;padding:1rem}
+h1{font-size:22pt;margin:0 0 .2rem} h2{font-size:14pt;border-bottom:2px solid #1f2937;padding-bottom:.2rem;margin-top:1.8rem;break-after:avoid}
+h3{font-size:11.5pt;margin:1.1rem 0 .3rem;break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:.4rem 0;font-size:9.5pt} tr{break-inside:avoid}
+td,th{border:1px solid #d1d5db;padding:.2rem .5rem;text-align:left;vertical-align:top} th{background:#f3f4f6}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.hint{color:#6b7280} .kpis{display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}
+.kpi{border:1px solid #d1d5db;border-radius:6px;padding:.4rem .8rem;min-width:7.5rem}.kpi b{display:block;font-size:15pt}
+.warn{background:#fffbeb;border-left:4px solid #f59e0b;padding:.3rem .7rem;margin:.3rem 0}
+.figs{display:flex;flex-wrap:wrap;gap:.6rem}.figs figure{margin:0;width:48%;break-inside:avoid}.figs img{width:100%}
+figcaption{font-size:9pt;color:#6b7280} code{background:#f3f4f6;padding:0 .25rem;font-size:9pt}
+</style></head><body>
+<h1>{{ title }}</h1>
+<p class="hint">Generated {{ generated }} by AutoML Forge. Predicting <code>{{ target }}</code> ({{ task_type }}).</p>
+
+<h2 id="summary">1. Summary</h2>
+{% if best %}<div class="kpis">
+<div class="kpi">Best model<b>{{ best.algorithm_key }}</b></div>
+<div class="kpi">CV {{ metric }}<b>{{ best.cv_mean|num }}</b></div>
+<div class="kpi">Test {{ metric }}<b>{{ best.test_score|num }}</b></div>
+<div class="kpi">Baseline {{ metric }}<b>{{ evaluation.baseline.test_score|num }}</b></div>
+<div class="kpi">Models trained<b>{{ evaluation["items"]|length }}</b></div>
+</div>
+<p>{{ best.algorithm_key }} ranked first of {{ evaluation["items"]|length }} models by cross-validated {{ metric }}
+({{ "higher" if evaluation.greater_is_better else "lower" }} is better) and scored {{ best.test_score|num }} on the untouched test split,
+against {{ evaluation.baseline.test_score|num }} for a model that ignores the features.</p>
+{% else %}<p class="warn">No model trained successfully.</p>{% endif %}
+{% if all_warnings %}<p>{{ all_warnings|length }} warning(s) were raised; see <a href="#warnings">Warnings</a>.</p>{% endif %}
+
+<h2 id="menu-card">2. Menu Card choices</h2>
+<p class="hint">The settings this run used.</p>
+<table><tr><th>Setting</th><th>Value</th></tr>
+{% for k, v in config_rows %}<tr><td><code>{{ k }}</code></td><td>{{ v }}</td></tr>{% endfor %}</table>
+
+<h2 id="data-profile">3. Data profile</h2>
+<table>
+<tr><th>Rows</th><td>{{ profile.n_rows }}</td><th>Columns</th><td>{{ profile.n_cols }}</td></tr>
+{% if profile.dataset %}<tr><th>Duplicate rows</th><td>{{ profile.dataset.duplicate_rows }}</td><th>Missing</th><td>{{ "%.2f"|format(profile.dataset.missing_pct * 100) }}%</td></tr>{% endif %}
+<tr><th>Train / test rows</th><td>{{ split.n_train }} / {{ split.n_test }}</td><th>Seed</th><td>{{ repro.seed }}</td></tr></table>
+<table><tr><th>Column</th><th>Type</th><th>Missing</th><th>Unique</th></tr>
+{% for c in profile.columns[:60] %}<tr><td>{{ c.name }}</td><td>{{ c.inferred_type }}</td><td class="num">{{ "%.1f"|format(c.missing_pct * 100) }}%</td><td class="num">{{ c.n_unique }}</td></tr>{% endfor %}</table>
+{% if profile.columns|length > 60 %}<p class="hint">…and {{ profile.columns|length - 60 }} more columns.</p>{% endif %}
+
+<h2 id="cleaning">4. Cleaning &amp; preprocessing log</h2>
+<h3>Decisions per column</h3>
+<table><tr><th>Column</th><th>Type</th><th>Imputation</th><th>Missing indicator</th><th>Skew</th><th>Encoding</th></tr>
+{% for c in plan_columns %}<tr><td>{{ c.name }}</td><td>{{ c.type }}</td><td>{{ c.imputation }}</td><td>{{ c.indicator }}</td><td>{{ c.skew }}</td><td>{{ c.encoding }}</td></tr>{% endfor %}</table>
+<h3>Per algorithm</h3>
+<table><tr><th>Algorithm</th><th>Scaling</th><th>Imbalance</th><th>Feature selection</th><th>PCA</th><th>Target transform</th></tr>
+{% for p in plan_pipelines %}<tr><td>{{ p.algorithm }}</td><td>{{ p.scaling }}</td><td>{{ p.imbalance }}</td><td>{{ p.feature_selection }}</td><td>{{ p.pca }}</td><td>{{ p.target_transform }}</td></tr>{% endfor %}</table>
+<h3>Audit log ({{ audit|length }} entries)</h3>
+<table><tr><th>Stage</th><th>Action</th><th>Column</th><th>By</th><th>Reason</th></tr>
+{% for a in audit[:200] %}<tr><td>{{ a.stage }}</td><td>{{ a.action }}</td><td>{{ a.column or "-" }}</td><td>{{ a.decided_by }}</td><td>{{ a.reason }}</td></tr>{% endfor %}</table>
+{% if audit|length > 200 %}<p class="hint">…and {{ audit|length - 200 }} more entries (see audit.json).</p>{% endif %}
+
+<h2 id="leaderboard">5. Leaderboard</h2>
+<p>Ranked by cross-validated {{ metric }} on the training split ({{ "higher" if evaluation.greater_is_better else "lower" }} is better).
+The test split is used once, for the test column, and never to choose a model.</p>
+<table><tr><th>#</th><th>Algorithm</th><th>CV {{ metric }}</th><th>CV std</th><th>Test {{ metric }}</th><th>Fit s</th><th>ms / 1k rows</th><th>Trials</th></tr>
+{% for i in evaluation["items"] %}<tr><td>{{ i.rank }}</td><td>{{ i.algorithm_key }}</td><td class="num">{{ i.cv_mean|num }}</td><td class="num">{{ i.cv_std|num }}</td><td class="num">{{ i.test_score|num }}</td><td class="num">{{ i.fit_seconds|num(1) }}</td><td class="num">{{ i.inference_ms_per_1k|num(0) }}</td><td class="num">{{ i.trials_done }}</td></tr>{% endfor %}
+<tr class="hint"><td></td><td>dummy baseline (not ranked)</td><td></td><td></td><td class="num">{{ evaluation.baseline.test_score|num }}</td><td></td><td></td><td></td></tr></table>
+{% for f in evaluation.failed %}<p class="warn">Failed: {{ f.algorithm_key }}: {{ f.error }}</p>{% endfor %}
+
+<h2 id="evaluation">6. Evaluation{% if best %}: {{ best.algorithm_key }}{% endif %}</h2>
+{% if best %}<table><tr>{% for k in best.test_metrics %}<th>{{ k }}</th>{% endfor %}</tr>
+<tr>{% for v in best.test_metrics.values() %}<td class="num">{{ v|num }}</td>{% endfor %}</tr></table>{% endif %}
+<div class="figs">{% for title, src in eval_images %}<figure><img src="{{ src }}" alt="{{ title }}"><figcaption>{{ title }}</figcaption></figure>{% endfor %}</div>
+
+<h2 id="explainability">7. Explainability</h2>
+{% if explanations %}{% for ex in explanations %}<h3>{{ ex.algorithm }} <span class="hint">({{ ex.method }}, {{ ex.feature_space }} columns)</span></h3>
+<table><tr><th>#</th><th>Feature</th><th>Importance</th></tr>
+{% for t in ex.top_features[:10] %}<tr><td>{{ t.rank }}</td><td>{{ t.feature }}</td><td class="num">{{ (t.mean_abs_shap if t.mean_abs_shap is defined else t.importance)|num }}</td></tr>{% endfor %}</table>
+{% for w in ex.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
+<div class="figs">{% for title, src in explain_images[ex.algorithm] %}<figure><img src="{{ src }}" alt="{{ title }}"><figcaption>{{ title }}</figcaption></figure>{% endfor %}</div>
+{% endfor %}<p class="hint">Importances describe what the model relies on. They are not causal effects.</p>
+{% else %}<p class="hint">Not run: {{ explain_reason }}.</p>{% endif %}
+
+<h2 id="warnings">8. Warnings</h2>
+{% for w in all_warnings %}<p class="warn"><code>{{ w.code }}</code> {{ w.message }}</p>{% else %}<p>None.</p>{% endfor %}
+
+<h2 id="reproducibility">9. Reproducibility</h2>
+<table>{% for k, v in repro_rows %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}</table>
+</body></html>

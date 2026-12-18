@@ -1,5 +1,5 @@
 """Run the stages built so far on a local file: load, profile, clean, split, preprocess, train,
-compare, explain.
+compare, explain, report.
 
     python -m scripts.run_local_pipeline sample_data/telco_churn.csv --target Churn
     python -m scripts.run_local_pipeline data.csv --target y --override SeniorCitizen=categorical
@@ -25,6 +25,7 @@ from automl_forge.core.agents.evaluator import evaluate, save_leaderboard, save_
 from automl_forge.core.agents.explainer import explain
 from automl_forge.core.agents.preprocessor import preprocess
 from automl_forge.core.agents.profiler import ProfileError, TargetError, profile, suggest_task
+from automl_forge.core.agents.reporter import ReportInput, generate_report
 from automl_forge.core.agents.splitter import SplitError, apply_split, save_split, split
 from automl_forge.core.agents.trainer import train_algorithm
 from automl_forge.core.job_config import preset_algorithms
@@ -152,6 +153,31 @@ def run(args: argparse.Namespace) -> int:
         print(f"  [{a.decided_by}] {a.stage} {a.action}: {a.reason}")
     if exp.status == "skipped":
         print(f"\nexplain skipped: {exp.reason}")
+    if args.report_formats:
+        config = {
+            "target": args.target, "task_type": task_type, "metric": metric,
+            "algorithms": keys, "cv_folds": args.cv_folds, "seed": args.seed,
+            "tuning": {"mode": "optuna" if args.tune else "defaults_only",
+                       "budget_minutes": args.budget_minutes, "max_trials": args.max_trials},
+            "explainability": {"scope": args.explain},
+            "preprocessing": PreprocessingOptions().model_dump(mode="json"),
+            "column_overrides": {c: o.model_dump(mode="json") for c, o in overrides.items()},
+        }  # fmt: skip
+        rep = generate_report(
+            ReportInput(
+                title=args.file.stem, target=args.target, task_type=task_type, metric=metric,
+                config=config, profile=report, plan=prep.plan.to_dict(),
+                audit=result.audit + sp.audit + prep.audit, evaluation=ev, explain=exp,
+                split={"n_train": len(sp.train_idx), "n_test": len(sp.test_idx)}, seed=args.seed,
+                warnings=sp.warnings + prep.plan.warnings,
+                eval_plots_dir=out / "evaluation" / "plots",
+            ),
+            args.report_formats, out / "report",
+        )  # fmt: skip
+        for f in rep.files:
+            print(f"report: {f}")
+        for w in rep.warnings:
+            print(f"  warning {w}")
     print(f"written to {out}")
     return 0
 
@@ -169,6 +195,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--metric")
     ap.add_argument("--tune", action="store_true", help="Optuna instead of defaults only")
     ap.add_argument("--explain", choices=["off", "best", "top3"], default="best")
+    ap.add_argument(
+        "--report-formats",
+        default="html,pdf",
+        type=lambda v: [x for x in v.split(",") if x],
+        help="comma list of html, pdf (default both); empty skips the report",
+    )
     ap.add_argument("--mlflow-uri", help="log to MLflow, e.g. file:./mlruns")
     ap.add_argument("--budget-minutes", type=int, default=10)
     ap.add_argument("--max-trials", type=int, default=50)

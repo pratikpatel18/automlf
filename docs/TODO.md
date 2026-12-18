@@ -258,10 +258,10 @@ pre-commit install; pytest
 **Done when:** every run explains its selected models (SHAP or fallback).
 
 ## Phase 16 — Reporter: HTML/PDF report + model card
-- ☐ `templates/report.html.j2` (sections in AGENTS.md §10, including Menu Card choices and resolved plan), WeasyPrint PDF, `model_card.md.j2` (native Windows needs the GTK3 runtime for WeasyPrint; otherwise run PDF tests in the worker container)
-- ☐ Honour `output.report_formats`; local runner v6: … → report
-- 🧪 TESTING.md §5.10 (sections, PDF, autoescape)
-- 🔍 Read the PDF: is it ready for an examiner?
+- ☑ `templates/report.html.j2` (sections in AGENTS.md §10, including Menu Card choices and resolved plan), WeasyPrint PDF, `model_card.md.j2` (native Windows needs the GTK3 runtime for WeasyPrint; otherwise run PDF tests in the worker container)
+- ☑ Honour `output.report_formats`; local runner v6: … → report
+- ☑ 🧪 TESTING.md §5.10 (sections, PDF, autoescape)
+- ◐ 🔍 Read the PDF: HTML report read via a Chrome screenshot (reads well). The WeasyPrint PDF itself is NOT verified: this Windows machine has no GTK3 runtime. Run `pytest tests/unit/core/test_reporter.py` and open `runs/.../report/report.pdf` in the worker container or after installing GTK3.
 
 **Done when:** a professional report is produced for every run.
 

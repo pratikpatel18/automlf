@@ -1,0 +1,35 @@
+# Model card: {{ title }}
+
+Generated {{ generated }} by AutoML Forge.
+
+## Intended use
+{{ best.algorithm_key if best else "No model" }} predicts `{{ target }}` ({{ task_type }}) from the {{ profile.n_cols - 1 }} other columns of the training table.
+It is meant for exploration and decision support on data that looks like the training data. It is not validated for automated decisions about people.
+
+## Data
+- {{ profile.n_rows }} rows, {{ profile.n_cols }} columns; {{ split.n_train }} used for training and cross-validation, {{ split.n_test }} held out for the final test.
+- Random seed {{ repro.seed }}; the split and every preprocessing step are fitted on the training rows only.
+
+## Metrics
+{% if best %}Ranked by cross-validated {{ metric }} ({{ "higher" if evaluation.greater_is_better else "lower" }} is better).
+
+| | {{ metric }} |
+|---|---|
+| CV (training split) | {{ best.cv_mean|num }} |
+| Test (held out, scored once) | {{ best.test_score|num }} |
+| Baseline (ignores features) | {{ evaluation.baseline.test_score|num }} |
+
+Other test metrics: {% for k, v in best.test_metrics.items() %}{{ k }} {{ v|num }}{{ "; " if not loop.last }}{% endfor %}.
+{% else %}No model trained successfully.{% endif %}
+
+## Limitations
+{% for w in all_warnings %}- {{ w.message }}
+{% endfor %}- The model only knows patterns in the {{ split.n_train }} training rows; accuracy on data that differs (other time period, region, population) is unknown.
+- Feature importances show what the model relies on, not what causes the outcome.
+{% if best and best.algorithm_key == "knn" %}- k-nearest neighbours stores the training rows inside the model file.
+{% endif %}
+## Privacy
+The report and this card contain aggregate statistics and column names, not raw rows.
+{% if best and best.algorithm_key == "knn" %}The exported model itself contains training rows (k-nearest neighbours), so treat it as sensitive as the data.
+{% else %}The exported model contains fitted parameters learned from the training data; treat it with the same care as the data if that data is sensitive.
+{% endif %}
