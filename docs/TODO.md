@@ -285,11 +285,11 @@ pre-commit install; pytest
 **Done when:** a manually triggered flow run goes end to end with live stage status in the DB.
 
 ## Phase 19 — Jobs, results & download API
-- ☐ `POST /jobs` (defaults from preset, V-01…V-16 incl. quota V-16, submit), list, get, status, cancel, rerun, delete
-- ☐ Results: profile, cleaning-log, plan, leaderboard, evaluation, explainability, report, artifacts (API.md §6)
-- ☐ `GET /jobs/{id}/download` (presigned, audit event)
-- 🧪 TESTING.md §5.12 (validation, 409 states, IDOR) + integration: create via API → poll → download
-- 🔍 Run the Telco job entirely from Swagger and download the ZIP
+- ☑ `POST /jobs` (defaults from preset, V-01…V-16 incl. quota V-16, submit), list, get, status, cancel, rerun, delete
+- ☑ Results: profile, cleaning-log, plan, leaderboard, evaluation, explainability, report, artifacts (API.md §6)
+- ☑ `GET /jobs/{id}/download` (presigned, audit event)
+- ☑ 🧪 TESTING.md §5.12 (validation, 409 states, IDOR) + integration: create via API → poll → download
+- ☑ 🔍 Telco job run through the API (host uvicorn) and the worker container: upload → `POST /jobs` → poll `/status` → leaderboard → `/download`; 1.08 MB ZIP, sha256 matches. Driven by a script with httpx, not clicked in Swagger.
 
 **Done when:** the backend is feature-complete: upload → Menu Card → job → results → ZIP via the API.
 

@@ -164,6 +164,11 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 | POST | `/jobs/{id}/rerun` | New job with the identical `config` → `202` |
 | DELETE | `/jobs/{id}` | Only if finished; removes artifacts → `204` |
 
+Notes (as built):
+- `POST /jobs` and `/rerun` return `422` with `errors: [{rule, message}]` for V-01…V-15 and for V-16 (too many queued/running jobs); `404` for a dataset that is not yours; `503` if the job could not be queued (nothing is kept). `cancel` sets a flag the flow polls about once a second, so the job turns `cancelled` a moment later; it returns the status payload. Rerun uses the stored `config` and re-runs the same validation and quota checks.
+- `DELETE` also removes the job's files from storage (best effort: an object that cannot be deleted is logged, the job still goes).
+- Deleting a dataset does not yet hide or delete its jobs.
+
 ### GET `/jobs/{id}/status`
 ```json
 {

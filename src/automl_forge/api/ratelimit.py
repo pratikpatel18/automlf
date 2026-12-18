@@ -8,3 +8,4 @@ limiter = Limiter(key_func=get_remote_address)
 
 AUTH_LIMIT = "10/minute"
 PLAN_LIMIT = "30/minute"  # each preview reads and processes a dataset
+JOB_LIMIT = "30/hour"  # POST /jobs and rerun (API.md §3)

@@ -42,3 +42,7 @@ class PayloadTooLargeError(AppError):
 
 class UnsupportedMediaError(AppError):
     status, slug, title = 415, "unsupported-media-type", "Unsupported file type"
+
+
+class ServiceUnavailableError(AppError):
+    status, slug, title = 503, "service-unavailable", "Service unavailable"
