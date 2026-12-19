@@ -83,4 +83,13 @@ services:
     deploy: { resources: { limits: { cpus: "3", memory: 6g } } }
     <<: *app
 
+  ui:                                      # Streamlit dashboard; talks to the API over HTTP only
+    build: { context: ., dockerfile: docker/ui/Dockerfile }
+    ports: ["8501:8501"]
+    environment: { API_BASE_URL: "http://api:8000/api/v1" }
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"], interval: 10s, retries: 6 }
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
 volumes: { pgdata: {}, miniodata: {} }

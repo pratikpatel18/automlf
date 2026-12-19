@@ -294,10 +294,10 @@ pre-commit install; pytest
 **Done when:** the backend is feature-complete: upload → Menu Card → job → results → ZIP via the API.
 
 ## Phase 20 — Dashboard I: login, datasets, Menu Card wizard
-- ☐ Streamlit skeleton, `api_client.py` (typed, token refresh), session auth; UI image in compose
-- ☐ Login/register; Datasets page (upload, preview, schema, delete, **Explore** tab rendering the light-profile EDA with `components/eda_view.py`)
-- ☐ **New Job = Menu Card wizard** (9 steps, MENU_CARD.md §1): `components/menu_card.py` renders `/options/menu` generically; `column_overrides.py` table; `plan_view.py` for `/jobs/plan`; save-as-preset; Run
-- 🧪 TESTING.md §5.13 (menu rendering from a mocked schema, payload mapping, plan shown before Run)
+- ◐ Streamlit skeleton, `api_client.py` (typed, token refresh), session auth; UI image in compose — code done and tested; `docker/ui/Dockerfile` + compose service written and `docker compose config` valid, but the image build never finished here (pip downloads inside Docker kept truncating/stalling): build and start it with `docker compose up -d --build ui` and open :8501. The Streamlit server itself was started from the venv (health 200).
+- ☑ Login/register; Datasets page (upload, preview, schema, delete, **Explore** tab rendering the light-profile EDA with `components/eda_view.py`)
+- ☑ **New Job = Menu Card wizard** (9 steps, MENU_CARD.md §1): `components/menu_card.py` renders `/options/menu` generically; `column_overrides.py` table; `plan_view.py` for `/jobs/plan`; save-as-preset; Run
+- ☑ 🧪 TESTING.md §5.13 (menu rendering from a mocked schema, payload mapping, plan shown before Run)
 - 🔍 A non-technical friend configures and starts a job without help
 
 **Done when:** every Menu Card option can be set from the UI and a job starts.

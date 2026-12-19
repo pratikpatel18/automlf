@@ -158,6 +158,7 @@ automlf/
 │   └── ui/                        # Streamlit
 │       ├── Home.py                # login / register
 │       ├── api_client.py          # typed wrapper, token refresh
+│       ├── session.py             # client in the browser session, error display, login guard
 │       ├── components/
 │       │   ├── menu_card.py       # renders /options/menu schema dynamically
 │       │   ├── column_overrides.py
