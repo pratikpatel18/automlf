@@ -294,11 +294,11 @@ pre-commit install; pytest
 **Done when:** the backend is feature-complete: upload → Menu Card → job → results → ZIP via the API.
 
 ## Phase 20 — Dashboard I: login, datasets, Menu Card wizard
-- ◐ Streamlit skeleton, `api_client.py` (typed, token refresh), session auth; UI image in compose — code done and tested; `docker/ui/Dockerfile` + compose service written and `docker compose config` valid, but the image build never finished here (pip downloads inside Docker kept truncating/stalling): build and start it with `docker compose up -d --build ui` and open :8501. The Streamlit server itself was started from the venv (health 200).
+- ☑ Streamlit skeleton, `api_client.py` (typed, token refresh), session auth; UI image in compose — the compose `ui` container was started from an image built with the same Dockerfile except `pip install` read from wheels downloaded on the host (pip inside Docker kept stalling on large downloads on this machine): healthy on :8501, reaches the API over the compose network, no ML packages, runs as non-root. The Dockerfile's own online `pip install` step never completed here: confirm with `docker compose build ui` on a stable connection.
 - ☑ Login/register; Datasets page (upload, preview, schema, delete, **Explore** tab rendering the light-profile EDA with `components/eda_view.py`)
 - ☑ **New Job = Menu Card wizard** (9 steps, MENU_CARD.md §1): `components/menu_card.py` renders `/options/menu` generically; `column_overrides.py` table; `plan_view.py` for `/jobs/plan`; save-as-preset; Run
 - ☑ 🧪 TESTING.md §5.13 (menu rendering from a mocked schema, payload mapping, plan shown before Run)
-- 🔍 A non-technical friend configures and starts a job without help
+- ◐ 🔍 A non-technical friend configures and starts a job without help — not done by a person. Walked through in headless Chrome instead (sign in, Datasets, Explore, New Job, target, tabs; screenshots read) and fixed three confusing spots; picking options and pressing Run were not clicked in the browser (covered by AppTest and a live API run).
 
 **Done when:** every Menu Card option can be set from the UI and a job starts.
 

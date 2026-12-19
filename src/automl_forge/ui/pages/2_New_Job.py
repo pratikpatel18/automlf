@@ -91,10 +91,11 @@ with tabs[0]:
         cached = ss["nj_menu"].get((ds_id, target))
         if cached:
             menu, info = cached["menu"], cached["info"]
-            bal = f", balance {info['class_balance']}" if info.get("class_balance") else ""
+            share = info.get("class_balance") or {}
+            bal = ", " + ", ".join(f"{k} {v:.0%}" for k, v in share.items()) if share else ""
             st.info(f"Task: **{info['task_type']}**{bal}")
             for w in info.get("warnings", []):
-                st.warning(f"{w.get('code', '')} {w['message']}")
+                st.warning(plan_view.warning_text(w))
 
 if menu is None:
     for t in tabs[1:]:
@@ -197,6 +198,8 @@ with tabs[8]:
     fresh = checked.get("sig") == sig
     if checked and not fresh:
         st.info("You changed something since the last check. Check the plan again before running.")
+    elif not checked:
+        st.caption("Check the plan to see what will happen to each column. Then Run unlocks.")
     if fresh and checked["errors"]:
         plan_view.render_errors(checked["errors"])
     elif fresh:

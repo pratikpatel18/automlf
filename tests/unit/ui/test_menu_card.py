@@ -101,3 +101,14 @@ def test_only_filled_cells_become_overrides():
         ]
     )  # fmt: skip
     assert co.to_overrides(frame) == {"a": {"imputation": "median"}, "c": {"type": "exclude"}}
+
+
+def test_warning_text_shows_w_codes_but_hides_internal_ones():
+    from automl_forge.ui.components.plan_view import warning_text
+
+    assert (
+        warning_text({"code": "W-03", "message": "svm uses a sample"}) == "W-03: svm uses a sample"
+    )
+    assert warning_text({"code": "id_like", "message": "x looks like an identifier."}) == (
+        "x looks like an identifier."
+    )

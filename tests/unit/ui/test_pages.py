@@ -84,7 +84,7 @@ def test_choosing_a_target_renders_the_menu_from_the_server_schema(fake):
         menu["sections"][1]["fields"] + menu["sections"][2]["fields"]
     ):  # cleaning, preprocessing
         assert any(w.key == P + f["key"] for w in [*at.selectbox, *at.checkbox, *at.number_input, *at.text_input, *at.multiselect]), f["key"]  # fmt: skip
-    assert "binary" in at.info[0].value
+    assert at.info[0].value == "Task: **binary**, No 50%, Yes 50%"  # readable, not a raw dict
     assert at.radio(key="nj_preset").value == "balanced"
     assert at.checkbox(key=P + "auto_algos").value is True  # preset picks algorithms
     assert not any(m.key == P + "algorithms" for m in at.multiselect)
