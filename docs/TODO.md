@@ -305,7 +305,7 @@ pre-commit install; pytest
 ## Phase 21 — Dashboard II: progress, results, downloads — ⭐ MVP
 - ☑ Jobs page (history, status filter, rerun, cancel, delete); Job Progress (stage tracker, per-model trials, Cancel, refresh every 2 s)
 - ☑ Results page with the 8 sections of FR-10.2 (a radio, so only the chosen one is fetched and drawn); downloads link made on click only
-- 🧪 §5.13 results sections (unit, fake API) + E2E 1, 3, 4 on a real run (`tests/integration/test_results_ui.py`). ☐ E2E 2 (House Prices, `log1p` + column override) not written
+- 🧪 §5.13 results sections (unit, fake API) + E2E 1–4 on a real run (`tests/integration/test_results_ui.py`; E2E 2 = House Prices with `log1p` and a `LotFrontage` override shown in the cleaning log)
 - 🔍 Telco demo walked in headless Chrome against the compose stack (screenshots, ZIP link downloaded). ☐ No recorded video; ☐ not yet tried by a non-technical person
 
 **Done when:** the full demo works in the browser. **Tag `v0.9.0-mvp`.**

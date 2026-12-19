@@ -42,7 +42,7 @@ def test_stage_tracker_progress_and_rows(fake):
 def test_leaderboard_frame_ranks_models_then_a_baseline_row():
     df = leaderboard.frame(LEADERBOARD)
     assert list(df["algorithm"]) == ["lightgbm", "logistic_regression", "baseline (no model)"]
-    assert df["rank"].iloc[0] == 1 and df["rank"].isna().iloc[2]
+    assert list(df["rank"]) == ["1", "2", ""]
     assert df["test"].tolist() == [0.86, 0.84, 0.5] and "f1" in df.columns
     assert "roc_auc" not in df.columns  # the ranking metric is the `test` column, not repeated
 

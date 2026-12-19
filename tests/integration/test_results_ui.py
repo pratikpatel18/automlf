@@ -119,3 +119,31 @@ def test_a_second_user_sees_none_of_the_first_users_jobs(client, real_flow):  # 
     assert e.value.status == 404
     wait_for(a, jid, lambda s: s["status"] not in ("queued", "running"))  # let the flow finish
     assert "No finished jobs" in page("5_Results.py", b, job_id=jid).info[0].value
+
+
+def test_house_prices_log1p_and_a_column_override_show_in_the_cleaning_log(client, real_flow):  # noqa: F811
+    """E2E 2: a regression with a log1p target and a user override on LotFrontage."""
+    api = new_user(client)
+    with open("sample_data/house_prices.csv", "rb") as f:
+        ds = api.upload("house_prices.csv", f.read(), "House Prices")["id"]
+    cfg = {
+        "dataset_id": ds, "target": "SalePrice", "preset": "quick",
+        "algorithms": ["ridge", "decision_tree"], "tuning": {"mode": "defaults_only"},
+        "evaluation": {"cv_folds": 3, "metric": "rmse"},
+        "explainability": {"enabled": False}, "output": {"report_formats": ["html"]},
+        "preprocessing": {"target_transform": "log1p"},
+        "column_overrides": {"LotFrontage": {"imputation": "median"}},
+    }  # fmt: skip
+    jid = api.create_job(cfg)["id"]
+    st = wait_for(api, jid, lambda s: s["status"] not in ("queued", "running"), seconds=280)
+    assert st["status"] in ("succeeded", "partial_success"), st
+    at = page("5_Results.py", api, job_id=jid)
+    at.radio(key="res_section").set_value("Cleaning log").run()
+    assert not at.exception, at.exception
+    log = at.dataframe[0].value
+    mine = log[(log["column"] == "LotFrontage") & (log["decided_by"] == "user")]
+    assert len(mine) >= 1, log[["column", "action", "decided_by"]].head(20)
+    at.radio(key="res_section").set_value("Plan & pipelines").run()
+    assert not at.exception and "regression" in at.markdown[0].value
+    at.radio(key="res_section").set_value("Overview").run()
+    assert at.metric[0].value in ("ridge", "decision_tree") and not at.exception

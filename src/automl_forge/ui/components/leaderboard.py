@@ -14,7 +14,7 @@ def frame(lb: dict[str, Any]) -> pd.DataFrame:
     for it in lb["items"]:
         rows.append(
             {
-                "rank": it["rank"],
+                "rank": str(it["rank"]),
                 "algorithm": it["algorithm_key"],
                 "cv mean": it["cv_mean"],
                 "cv std": it["cv_std"],
@@ -32,7 +32,7 @@ def frame(lb: dict[str, Any]) -> pd.DataFrame:
     if base:
         rows.append(
             {
-                "rank": None,
+                "rank": "",
                 "algorithm": "baseline (no model)",
                 "test": base["test_score"],
                 **{k: v for k, v in base["test_metrics"].items() if k != lb["metric"]},
