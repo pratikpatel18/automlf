@@ -17,7 +17,7 @@ from automl_forge.ui.components.menu_card import (
     render_field,
     render_section,
 )
-from automl_forge.ui.session import guard, require_login, show_error
+from automl_forge.ui.session import go, guard, require_login, show_error
 
 STEPS = [
     "1 Dataset & target",
@@ -214,6 +214,13 @@ with tabs[8]:
         status = guard(c.job_status, ss["nj_job"])
         st.caption(f"Status: {status['status']}")
         st.dataframe(pd.DataFrame(status["stages"])[["stage", "status"]], hide_index=True)
+        go(
+            "Open Job Progress",
+            "pages/4_Job_Progress.py",
+            "Job Progress",
+            ss["nj_job"],
+            "nj_to_progress",
+        )
         st.button("Refresh status")
     st.divider()
     pname = st.text_input("Save these choices as a preset", key="nj_pname")

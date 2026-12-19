@@ -8,6 +8,78 @@ from automl_forge.core.menu import build_menu
 from automl_forge.ui.api_client import ApiError
 
 DS = "11111111-1111-1111-1111-111111111111"
+PLOT = {"data": [{"type": "bar", "x": [1, 2], "y": [3, 4]}], "layout": {}}
+LEADERBOARD = {
+    "metric": "roc_auc", "greater_is_better": True, "best": "lightgbm", "failed": [], "warnings": [],
+    "baseline": {"algorithm_key": "dummy", "test_score": 0.5, "test_metrics": {"roc_auc": 0.5, "f1": 0.0}},
+    "items": [
+        {"rank": 1, "algorithm_key": "lightgbm", "cv_mean": 0.85, "cv_std": 0.01, "test_score": 0.86,
+         "test_metrics": {"roc_auc": 0.86, "f1": 0.6}, "fit_seconds": 4.2, "inference_ms_per_1k": 3.1,
+         "model_size_bytes": 20480, "trials_done": 30},
+        {"rank": 2, "algorithm_key": "logistic_regression", "cv_mean": 0.84, "cv_std": 0.02, "test_score": 0.84,
+         "test_metrics": {"roc_auc": 0.84, "f1": 0.58}, "fit_seconds": 0.1, "inference_ms_per_1k": 1.0,
+         "model_size_bytes": 8192, "trials_done": 1},
+    ],
+}  # fmt: skip
+EDA = {
+    "overview": {"n_rows": 80, "n_cols": 3, "duplicate_rows": 0, "missing_pct": 0.0},
+    "task": {"task_type": "binary"},
+    "target": {"plots": {"class_counts": PLOT}},
+    "bivariate": {"stats": [{"column": "tenure", "kind": "numeric", "test": "Kruskal-Wallis", "p_value": 0.01,
+                             "effect_name": "eta2", "effect": 0.2}], "plots": {"tenure": {"box": PLOT}}},
+    "association": {"ranking": [{"column": "tenure", "mutual_info": 0.1}], "plots": {"ranking": PLOT}},
+    "univariate": {"tenure": {"hist": PLOT}, "plan": {"bar": PLOT}},
+    "missing": {"columns": [], "plots": {}, "co_missing": []},
+    "correlations": {"plots": {"heatmap": PLOT}, "high_pairs": []},
+    "warnings": [{"code": "id_like", "column": "customerID", "message": "customerID looks like an identifier."}],
+    "insights": [{"rule": "strong_association", "columns": ["tenure"], "message": "`tenure` is linked to churn", "hint": None}],
+}  # fmt: skip
+CLEANING_LOG = [{"seq": 1, "stage": "clean", "action": "drop_column", "column": "customerID",
+                 "decided_by": "auto", "reason": "ID-like", "params": {}, "rows_affected": None}]  # fmt: skip
+PLAN = {
+    "task_type": "binary", "warnings": [],
+    "columns": {"tenure": {"name": "tenure", "type": "numeric", "missing_pct": 0.0,
+                           "imputation": {"value": "median", "by": "auto", "reason": "skewed"},
+                           "indicator": None, "skew": None, "encoding": None}},
+    "pipelines": {"lightgbm": {"algorithm": "lightgbm",
+                               "scaling": {"value": "none", "by": "auto", "reason": "trees"},
+                               "outliers": {"tenure": {"value": "none", "by": "auto", "reason": "0% outliers"}}}},
+}  # fmt: skip
+ARTIFACTS = [{"kind": "model", "name": "pipeline.joblib", "size_bytes": 8192, "sha256": "a" * 64}]
+
+
+def job(job_id, name, status, error=None):
+    return {"id": job_id, "dataset_id": DS, "name": name, "preset": "quick", "target": "churn",
+            "task_type": "binary", "metric": "roc_auc", "status": status, "best_score": 0.86 if status == "succeeded" else None,
+            "warnings": [{"code": "overfit_gap", "message": "CV 0.85 and test 0.86 differ"}] if status == "succeeded" else [],
+            "error": error, "queued_at": "2026-12-19T10:00:00+00:00", "duration_seconds": 581.0 if status != "running" else None,
+            "config": {"target": "churn", "preset": "quick"}}  # fmt: skip
+
+
+def link(zip=False):
+    from datetime import UTC, datetime, timedelta
+
+    out = {
+        "url": "http://minio/x?sig=1",
+        "expires_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+    }
+    return {**out, "sha256": "b" * 64, "size_bytes": 1_200_000} if zip else out
+
+
+def missing():
+    raise ApiError(404, "This job has no PDF report")
+
+
+def evaluation(algo):
+    return {"algorithm_key": algo, "cv_mean": 0.85, "cv_std": 0.01, "test_score": 0.86,
+            "test_metrics": {"roc_auc": 0.86, "f1": 0.6}, "plots": {"roc": PLOT, "pr": PLOT}}  # fmt: skip
+
+
+def explanation(algo):
+    if algo not in (None, "lightgbm"):
+        raise ApiError(404, "No explanation")
+    return {"algorithm": "lightgbm", "method": "shap_tree", "feature_space": "transformed", "warnings": [],
+            "top_features": [{"rank": 1, "feature": "tenure", "mean_abs_shap": 1.2}], "plots": {"global_bar": PLOT}}  # fmt: skip
 
 
 class FakeClient:
@@ -25,6 +97,22 @@ class FakeClient:
         self.logged_in = True
         self.plan_error: ApiError | None = None
         self.saved = [{"id": "p1", "name": "My setup"}]
+        self.jobs = [
+            job("job-done", "Churn model", "succeeded"),
+            job("job-run", "Running one", "running"),
+            job("job-bad", "Broken one", "failed", error="train: all models failed"),
+        ]
+        self.results = {
+            "leaderboard": lambda w, p: LEADERBOARD,
+            "eda": lambda w, p: EDA,
+            "cleaning-log": lambda w, p: CLEANING_LOG,
+            "plan": lambda w, p: PLAN,
+            "artifacts": lambda w, p: ARTIFACTS,
+            "download": lambda w, p: link(zip=True),
+            "evaluation": lambda w, p: evaluation(w.split("/")[1]),
+            "explainability": lambda w, p: explanation(p.get("algorithm_key")),
+            "report": lambda w, p: link() if p["format"] == "html" else missing(),
+        }
 
     def _log(self, name, *args):
         self.calls.append((name, *args))
@@ -56,10 +144,8 @@ class FakeClient:
 
     def create_job(self, config):
         self._log("create", config)
+        self.jobs.append(job("job-1", "New job", "queued"))
         return {"id": "job-1", "status": "queued"}
-
-    def job_status(self, job_id):
-        return {"status": "queued", "stages": [{"stage": "load", "status": "pending"}]}
 
     def get_preset(self, pid):
         return {"id": pid, "config": {"preset": "quick", "tuning": {"mode": "optuna"}}}
@@ -67,6 +153,56 @@ class FakeClient:
     def save_preset(self, name, config):
         self._log("save_preset", name, config)
         return {"id": "p2"}
+
+    # -- jobs and results -------------------------------------------------------------------
+    def list_jobs(self, status=None, limit=50):
+        return [j for j in self.jobs if status in (None, j["status"])]
+
+    def job_status(self, job_id):
+        self._log("status", job_id)
+        j = next(j for j in self.jobs if j["id"] == job_id)
+        run = j["status"] == "running"
+        return {
+            "id": job_id,
+            "status": j["status"],
+            "elapsed_seconds": 42.0,
+            "stages": [
+                {"stage": "load", "status": "succeeded", "duration_seconds": 0.4},
+                {
+                    "stage": "train",
+                    "status": "running" if run else "succeeded",
+                    "progress": 0.5,
+                    "message": "1/2 done",
+                },  # fmt: skip
+                {"stage": "compare", "status": "pending" if run else "succeeded"},
+            ],
+            "models": [
+                {
+                    "algorithm_key": "lightgbm",
+                    "status": "running" if run else "succeeded",
+                    "trials_done": 12,
+                    "cv_mean": None if run else 0.85,
+                    "best_cv_so_far": 0.84,
+                }
+            ],  # fmt: skip
+        }
+
+    def get_job(self, job_id):
+        return next(j for j in self.jobs if j["id"] == job_id)
+
+    def cancel_job(self, job_id):
+        self._log("cancel", job_id)
+
+    def rerun_job(self, job_id):
+        self._log("rerun", job_id)
+        return {"id": "job-new", "status": "queued"}
+
+    def delete_job(self, job_id):
+        self._log("delete", job_id)
+
+    def result(self, job_id, what, **params):
+        self._log("result", what, params)
+        return self.results[what.split("/")[0]](what, params)
 
     def logout(self):
         self.tokens.clear()

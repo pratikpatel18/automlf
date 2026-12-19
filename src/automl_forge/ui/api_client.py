@@ -127,6 +127,28 @@ class ApiClient:
     def job_status(self, job_id: str) -> dict[str, Any]:
         return self._call("GET", f"/jobs/{job_id}/status")  # type: ignore[no-any-return]
 
+    def list_jobs(self, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"limit": limit, **({"status": status} if status else {})}
+        return self._call("GET", "/jobs", params=params)["items"]  # type: ignore[no-any-return]
+
+    def get_job(self, job_id: str) -> dict[str, Any]:
+        return self._call("GET", f"/jobs/{job_id}")  # type: ignore[no-any-return]
+
+    def cancel_job(self, job_id: str) -> None:
+        self._call("POST", f"/jobs/{job_id}/cancel")
+
+    def rerun_job(self, job_id: str) -> dict[str, Any]:
+        return self._call("POST", f"/jobs/{job_id}/rerun")  # type: ignore[no-any-return]
+
+    def delete_job(self, job_id: str) -> None:
+        self._call("DELETE", f"/jobs/{job_id}")
+
+    def result(self, job_id: str, what: str, **params: Any) -> Any:
+        """GET /jobs/{id}/<what>: profile, eda, cleaning-log, plan, leaderboard, evaluation/<key>,
+        explainability, report, artifacts, download."""
+        clean = {k: v for k, v in params.items() if v is not None}
+        return self._call("GET", f"/jobs/{job_id}/{what}", params=clean)
+
     def get_preset(self, preset_id: str) -> dict[str, Any]:
         return self._call("GET", f"/presets/{preset_id}")  # type: ignore[no-any-return]
 

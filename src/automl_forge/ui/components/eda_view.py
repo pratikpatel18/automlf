@@ -54,3 +54,54 @@ def render(profile: dict[str, Any], key: str) -> None:
         st.plotly_chart(fig, use_container_width=True, key=f"{key}:fig")
     else:
         st.caption("No chart for this column type.")
+
+
+# --- the full EDA of a finished job (`eda.json`) ------------------------------------------------
+def _table(rows: list[dict[str, Any]]) -> None:
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+
+
+def render_full(eda: dict[str, Any], key: str) -> None:
+    """Overview, insights, target, per-column plots, associations, missing values, correlations."""
+    from automl_forge.ui.components import plots
+
+    o = eda["overview"]
+    a, b, c, d = st.columns(4)
+    a.metric("Rows", f"{o['n_rows']:,}")
+    b.metric("Columns", o["n_cols"])
+    c.metric("Duplicate rows", o["duplicate_rows"])
+    d.metric("Missing cells", f"{o['missing_pct']:.2%}")
+    for ins in eda.get("insights", []):
+        st.markdown(f"- {ins['message']}" + (f" _{ins['hint']}_" if ins.get("hint") else ""))
+    for w in eda.get("warnings", []):
+        st.warning(w["message"])
+
+    st.subheader("Target")
+    plots.grid(eda["target"].get("plots", {}), f"{key}:target")
+
+    st.subheader("One column at a time")
+    columns = list(eda["univariate"])
+    if columns:
+        pick = st.selectbox("Column", columns, key=f"{key}:col")
+        plots.grid(eda["univariate"][pick], f"{key}:uni:{pick}")
+        stats = [s for s in eda["bivariate"]["stats"] if s["column"] == pick]
+        if stats:
+            s = stats[0]
+            st.caption(
+                f"Against the target: {s['test']}, p = {s['p_value']:.3g}, "
+                f"{s['effect_name']} = {s['effect']:.2f}"
+            )
+            plots.grid(eda["bivariate"]["plots"].get(pick, {}), f"{key}:bi:{pick}")
+
+    st.subheader("Which columns relate most to the target")
+    _table(eda["association"]["ranking"])
+    plots.grid(eda["association"].get("plots", {}), f"{key}:assoc")
+
+    st.subheader("Missing values")
+    _table(eda["missing"]["columns"])
+    plots.grid(eda["missing"].get("plots", {}), f"{key}:missing")
+
+    st.subheader("Correlations")
+    plots.grid(eda["correlations"].get("plots", {}), f"{key}:corr")
+    _table(eda["correlations"]["high_pairs"])

@@ -303,10 +303,10 @@ pre-commit install; pytest
 **Done when:** every Menu Card option can be set from the UI and a job starts.
 
 ## Phase 21 — Dashboard II: progress, results, downloads — ⭐ MVP
-- ☐ Jobs page (history, rerun, delete); Job Progress (stage tracker, per-model trials, Cancel)
-- ☐ Results page with 8 tabs (PROJECT_SPECS.md FR-10.2); downloads
-- 🧪 TESTING.md §5.13 (results tabs) + §5.14 E2E 1–4 in `integration.yml`
-- 🔍 Full Telco demo in the browser, recorded as a backup video
+- ☑ Jobs page (history, status filter, rerun, cancel, delete); Job Progress (stage tracker, per-model trials, Cancel, refresh every 2 s)
+- ☑ Results page with the 8 sections of FR-10.2 (a radio, so only the chosen one is fetched and drawn); downloads link made on click only
+- 🧪 §5.13 results sections (unit, fake API) + E2E 1, 3, 4 on a real run (`tests/integration/test_results_ui.py`). ☐ E2E 2 (House Prices, `log1p` + column override) not written
+- 🔍 Telco demo walked in headless Chrome against the compose stack (screenshots, ZIP link downloaded). ☐ No recorded video; ☐ not yet tried by a non-technical person
 
 **Done when:** the full demo works in the browser. **Tag `v0.9.0-mvp`.**
 

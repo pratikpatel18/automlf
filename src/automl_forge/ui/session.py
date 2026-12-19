@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 from automl_forge.ui.api_client import ApiClient, ApiError
 
@@ -34,6 +35,32 @@ def guard(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     except ApiError as exc:
         show_error(exc)
         st.stop()
+
+
+def cached(key: str, fn: Callable[[], Any], missing_ok: bool = False) -> Any:
+    """Per-session memo for results that never change once a job is finished. Deliberately not
+    st.cache_data, which is shared across users and would skip the API's ownership check."""
+    store: dict[str, Any] = st.session_state.setdefault("_memo", {})
+    if key not in store:
+        try:
+            store[key] = fn()
+        except ApiError as exc:
+            if missing_ok and exc.status == 404:
+                return None  # e.g. no explanation for this model: not cached, not an error
+            show_error(exc)
+            st.stop()
+    return store[key]
+
+
+def go(label: str, page: str, name: str, job_id: str | None = None, key: str | None = None) -> None:
+    """A button that opens another page, optionally remembering which job to show."""
+    if st.button(label, key=key):
+        if job_id:
+            st.session_state["job_id"] = job_id
+        try:
+            st.switch_page(page)
+        except StreamlitAPIException:  # page not reachable (e.g. run on its own): tell the user
+            st.info(f"Open **{name}** in the sidebar.")
 
 
 def require_login() -> ApiClient:
