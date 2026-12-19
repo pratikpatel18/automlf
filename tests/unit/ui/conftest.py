@@ -97,6 +97,12 @@ class FakeClient:
         self.logged_in = True
         self.plan_error: ApiError | None = None
         self.saved = [{"id": "p1", "name": "My setup"}]
+        self.users = [
+            {"id": "u0", "email": "me@example.com", "role": "admin", "is_active": True,
+             "locked_until": None, "created_at": "2026-12-01T10:00:00+00:00"},
+            {"id": "u1", "email": "bob@example.com", "role": "user", "is_active": True,
+             "locked_until": None, "created_at": "2026-12-02T10:00:00+00:00"},
+        ]  # fmt: skip
         self.jobs = [
             job("job-done", "Churn model", "succeeded"),
             job("job-run", "Running one", "running"),
@@ -153,6 +159,26 @@ class FakeClient:
     def save_preset(self, name, config):
         self._log("save_preset", name, config)
         return {"id": "p2"}
+
+    # -- admin ------------------------------------------------------------------------------
+    role = "admin"
+
+    def me(self):
+        return {"id": "u0", "email": "me@example.com", "role": self.role}
+
+    def admin_users(self, limit=100):
+        return self.users
+
+    def admin_patch_user(self, user_id, **changes):
+        self._log("patch_user", user_id, changes)
+        return {}
+
+    def admin_jobs(self, status=None):
+        return [j for j in self.jobs if status in (None, j["status"])]
+
+    def admin_stats(self):
+        return {"users": 2, "active_users": 1, "datasets": 3, "storage_bytes": 4_200_000,
+                "avg_job_seconds": 120.0, "jobs_by_status": {"succeeded": 2, "failed": 1}}  # fmt: skip
 
     # -- jobs and results -------------------------------------------------------------------
     def list_jobs(self, status=None, limit=50):

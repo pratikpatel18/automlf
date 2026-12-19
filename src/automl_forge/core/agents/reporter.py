@@ -43,7 +43,7 @@ def _env(html: bool) -> Environment:
     if html:
         env = Environment(loader=loader, autoescape=select_autoescape(default=True))
     else:  # markdown output, not HTML
-        env = Environment(loader=loader, autoescape=False)  # noqa: S701
+        env = Environment(loader=loader, autoescape=False)  # noqa: S701  # nosec B701 - markdown, not HTML
     env.filters["num"] = _num
     return env
 

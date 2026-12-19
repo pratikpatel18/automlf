@@ -207,3 +207,27 @@ def test_an_expired_link_is_replaced_by_a_hint_and_a_missing_pdf_by_a_message(fa
     assert len(at.get("link_button")) == 0 and any("expired" in c.value for c in at.caption)
     button(at, "Get PDF report").click().run()
     assert any("No PDF report" in i.value for i in at.info) and not at.exception
+
+
+# --- Admin ----------------------------------------------------------------------------------------
+def test_admin_page_shows_users_jobs_and_platform_numbers(fake):
+    at = page("7_Admin.py", fake)
+    assert not at.exception, at.exception
+    assert at.dataframe[0].value["email"].tolist() == ["me@example.com", "bob@example.com"]
+    assert [m.value for m in at.metric] == ["2", "3", "4.2 MB", "2 min 0 s"]
+    assert len(at.dataframe) == 2  # users + jobs
+
+
+def test_admin_can_deactivate_and_promote_a_user(fake):
+    at = page("7_Admin.py", fake)
+    at.selectbox[0].select("bob@example.com").run()
+    button(at, "Deactivate this user").click().run()
+    button(at, "Make this user an admin").click().run()
+    assert ("patch_user", "u1", {"is_active": False}) in fake.calls
+    assert ("patch_user", "u1", {"role": "admin"}) in fake.calls
+
+
+def test_a_normal_user_sees_nothing_of_the_admin_page(fake):
+    fake.role = "user"
+    at = page("7_Admin.py", fake)
+    assert "for administrators" in at.info[0].value and not at.dataframe

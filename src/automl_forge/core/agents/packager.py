@@ -13,7 +13,7 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 - only runs our own interpreter on our own generated script
 import sys
 import zipfile
 from dataclasses import asdict, dataclass, field
@@ -317,7 +317,7 @@ def self_test(stage: Path, raw_sample: pd.DataFrame, task_type: str) -> pd.DataF
     cmd = [sys.executable, "-s", str(stage / "inference" / "predict.py"),
            "--input", str(work / "in.csv"), "--output", str(work / "out.csv")]  # fmt: skip
     try:
-        run = subprocess.run(  # noqa: S603  (our own interpreter and script)
+        run = subprocess.run(  # noqa: S603  # nosec B603 - our interpreter, our script, no shell
             cmd, cwd=work, env=env, capture_output=True, text=True, timeout=SELFTEST_TIMEOUT
         )
     except subprocess.TimeoutExpired as exc:

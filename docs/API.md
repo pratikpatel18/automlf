@@ -37,7 +37,7 @@ Related: [MENU_CARD.md](MENU_CARD.md) (request body of jobs) · [DATABASE.md](DA
 | `POST /jobs` | 30/hour | user |
 | everything else | 300/min | user |
 
-A limited request gets `429` with `Retry-After`.
+A limited request gets `429` with `Retry-After`. `POST /jobs/plan` is limited to 30/min (not 60/h): a preview is cheap to repeat while editing the Menu Card. Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` (plus HSTS in prod).
 
 | Status | Meaning |
 |---|---|

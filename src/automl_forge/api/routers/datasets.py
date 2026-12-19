@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from sqlalchemy.orm import Session
 
 from automl_forge.api.deps import current_user, get_storage
+from automl_forge.api.ratelimit import UPLOAD_LIMIT, limiter
 from automl_forge.api.schemas.datasets import (
     DatasetDetail,
     DatasetOut,
@@ -34,6 +35,7 @@ def _service(
 
 
 @router.post("", status_code=201, response_model=DatasetOut, response_model_by_alias=True)
+@limiter.limit(UPLOAD_LIMIT)
 def upload(
     request: Request,
     file: UploadFile = File(...),

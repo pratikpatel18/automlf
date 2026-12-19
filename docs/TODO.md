@@ -311,12 +311,12 @@ pre-commit install; pytest
 **Done when:** the full demo works in the browser. **Tag `v0.9.0-mvp`.**
 
 ## Phase 22 — Security hardening + admin
-- ☐ Walk SECURITYCHECK.md; close every unticked item
-- ☐ slowapi limits, security headers, CORS, prod docs toggle, full IDOR suite, malicious fixtures
-- ☐ Admin API (API.md §9) + `7_Admin.py`
-- ☐ `security.yml` (bandit, pip-audit, gitleaks, trivy); Dependabot
-- 🧪 Every Verify step in SECURITYCHECK.md §2
-- 🔍 Optional OWASP ZAP baseline scan
+- ◐ Walk SECURITYCHECK.md: 39 items ticked with evidence; open items and accepted risks are listed in its §5
+- ☑ Per-user slowapi limits (default 300/min, uploads 20/h), security headers, CORS, prod docs toggle, route-table authorization audit; ☐ the malicious-fixture list is covered by earlier phases' tests, not re-created as one suite
+- ☑ Admin API (API.md §9) + `7_Admin.py`; `scripts/cleanup_storage.py` (deleted datasets were never physically removed before)
+- ◐ `security.yml` (bandit, pip-audit, gitleaks, trivy), Dependabot, actions pinned to SHAs: written, not yet run on GitHub
+- 🧪 Verify steps run: all except S-UP-7 (no parse timeout), S-AZ-4, S-INF-*
+- ☐ Optional OWASP ZAP baseline scan not run
 
 **Done when:** all items ticked with evidence (sign-off table).
 

@@ -29,6 +29,7 @@ Other test metrics: {% for k, v in best.test_metrics.items() %}{{ k }} {{ v|num 
 {% if best and best.algorithm_key == "knn" %}- k-nearest neighbours stores the training rows inside the model file.
 {% endif %}
 ## Privacy
+The exported `.joblib` file is a Python pickle: loading it can run code. Only load it if you made it or trust its source.
 The report and this card contain aggregate statistics and column names, not raw rows.
 {% if best and best.algorithm_key == "knn" %}The exported model itself contains training rows (k-nearest neighbours), so treat it as sensitive as the data.
 {% else %}The exported model contains fitted parameters learned from the training data; treat it with the same care as the data if that data is sensitive.

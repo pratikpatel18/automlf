@@ -131,6 +131,19 @@ class ApiClient:
         params: dict[str, Any] = {"limit": limit, **({"status": status} if status else {})}
         return self._call("GET", "/jobs", params=params)["items"]  # type: ignore[no-any-return]
 
+    def admin_users(self, limit: int = 100) -> list[dict[str, Any]]:
+        return self._call("GET", "/admin/users", params={"limit": limit})["items"]  # type: ignore[no-any-return]
+
+    def admin_patch_user(self, user_id: str, **changes: Any) -> dict[str, Any]:
+        return self._call("PATCH", f"/admin/users/{user_id}", json=changes)  # type: ignore[no-any-return]
+
+    def admin_jobs(self, status: str | None = None) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"limit": 100, **({"status": status} if status else {})}
+        return self._call("GET", "/admin/jobs", params=params)["items"]  # type: ignore[no-any-return]
+
+    def admin_stats(self) -> dict[str, Any]:
+        return self._call("GET", "/admin/stats")  # type: ignore[no-any-return]
+
     def get_job(self, job_id: str) -> dict[str, Any]:
         return self._call("GET", f"/jobs/{job_id}")  # type: ignore[no-any-return]
 

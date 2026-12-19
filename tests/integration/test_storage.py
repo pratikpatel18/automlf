@@ -51,3 +51,13 @@ def test_expired_presigned_url_rejected(s3):
 def test_missing_bucket_raises(s3):
     with pytest.raises(ClientError):
         s3.check_bucket("no-such-bucket")
+
+
+def test_app_user_cannot_create_or_read_other_buckets(s3):  # S-SEC-3
+    from botocore.exceptions import ClientError
+
+    with pytest.raises(ClientError) as e:
+        s3._c.create_bucket(Bucket=f"intruder-{uuid.uuid4().hex[:8]}")
+    assert e.value.response["Error"]["Code"] in ("AccessDenied", "403")
+    with pytest.raises(ClientError):
+        s3._c.list_objects_v2(Bucket="not-ours")

@@ -9,6 +9,7 @@ from automl_forge.common.errors import ConflictError, NotFoundError, ValidationF
 from automl_forge.core.job_config import JobConfig
 from automl_forge.db.models import MenuPreset, User
 from automl_forge.db.repositories import PresetRepository
+from automl_forge.services.audit import record_event
 
 NOT_ALLOWED = ("dataset_id", "target", "name")  # these belong to one job, not to a saved setup
 MAX_PRESETS_PER_USER = 50
@@ -70,5 +71,9 @@ class PresetService:
         except IntegrityError as exc:  # uq_menu_presets_owner_name
             self.session.rollback()
             raise ConflictError("You already have a preset with this name") from exc
+        record_event(
+            self.session, preset.owner_id, "preset_save", details={"preset_id": str(preset.id)}
+        )
+        self.session.commit()
         self.session.refresh(preset)
         return preset

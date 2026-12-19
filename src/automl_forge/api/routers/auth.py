@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request, Response
+from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from automl_forge.api.deps import current_user
@@ -19,26 +20,26 @@ def _service(
 
 
 @router.post("/register", status_code=201, response_model=UserOut)
-@limiter.limit(AUTH_LIMIT)
+@limiter.limit(AUTH_LIMIT, key_func=get_remote_address)
 def register(request: Request, body: RegisterIn, svc: AuthService = Depends(_service)) -> User:
     return svc.register(body.email, body.password, body.full_name)
 
 
 @router.post("/login", response_model=TokenPair)
-@limiter.limit(AUTH_LIMIT)
+@limiter.limit(AUTH_LIMIT, key_func=get_remote_address)
 def login(request: Request, body: LoginIn, svc: AuthService = Depends(_service)) -> TokenPair:
     ip = request.client.host if request.client else None
     return svc.login(body.email, body.password, ip, request.headers.get("user-agent"))
 
 
 @router.post("/refresh", response_model=TokenPair)
-@limiter.limit(AUTH_LIMIT)
+@limiter.limit(AUTH_LIMIT, key_func=get_remote_address)
 def refresh(request: Request, body: RefreshIn, svc: AuthService = Depends(_service)) -> TokenPair:
     return svc.refresh(body.refresh_token)
 
 
 @router.post("/logout", status_code=204)
-@limiter.limit(AUTH_LIMIT)
+@limiter.limit(AUTH_LIMIT, key_func=get_remote_address)
 def logout(
     request: Request,
     body: RefreshIn,
