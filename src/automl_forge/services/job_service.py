@@ -190,5 +190,19 @@ class JobService:
         self.session.delete(job)
         self.session.commit()
 
+    def purge_dataset_jobs(
+        self, owner: User, dataset_id: uuid.UUID, ip: str | None, ua: str | None
+    ) -> None:
+        """Dataset delete (API.md §3): finished jobs go with it, active ones are asked to stop
+        (their files are removed by the job delete / cleanup script once they end)."""
+        for job in self.session.scalars(
+            select(Job).where(Job.owner_id == owner.id, Job.dataset_id == dataset_id)
+        ).all():
+            if JobStatus(job.status) in JOB_TERMINAL:
+                self.delete(owner, job.id, ip, ua)
+            else:
+                job.cancel_requested = True
+        self.session.commit()
+
     def _artifacts(self, job_id: uuid.UUID) -> list[Artifact]:
         return list(self.session.scalars(select(Artifact).where(Artifact.job_id == job_id)))

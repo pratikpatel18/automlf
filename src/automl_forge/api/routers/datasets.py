@@ -19,6 +19,7 @@ from automl_forge.common.errors import PayloadTooLargeError, ValidationFailed
 from automl_forge.db.models import User
 from automl_forge.db.session import get_session
 from automl_forge.services.dataset_service import DatasetService
+from automl_forge.services.job_service import JobService
 from automl_forge.storage.s3 import S3Storage
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -112,11 +113,12 @@ def delete_dataset(
     dataset_id: uuid.UUID,
     user: User = Depends(current_user),
     svc: DatasetService = Depends(_service),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    storage: S3Storage = Depends(get_storage),
 ) -> Response:
-    svc.delete(
-        user,
-        dataset_id,
-        request.client.host if request.client else None,
-        request.headers.get("user-agent"),
-    )
+    ip, ua = request.client.host if request.client else None, request.headers.get("user-agent")
+    svc.get(user, dataset_id)  # 404 first, before touching any job
+    JobService(session, settings, storage).purge_dataset_jobs(user, dataset_id, ip, ua)
+    svc.delete(user, dataset_id, ip, ua)
     return Response(status_code=204)

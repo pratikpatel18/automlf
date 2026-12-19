@@ -294,3 +294,16 @@ def test_create_poll_results_and_download_the_zip(client, user, dataset, real_fl
 
     assert client.delete(f"{API}/jobs/{jid}", headers=user).status_code == 204
     assert httpx.get(d["url"]).status_code == 404  # the ZIP is gone from MinIO too
+
+
+def test_deleting_a_dataset_deletes_its_finished_jobs_and_cancels_active_ones(
+    client, user, dataset, queue, db
+):
+    done = create(client, user, dataset).json()["id"]
+    active = create(client, user, dataset).json()["id"]
+    db.execute(update(Job).where(Job.id == uuid.UUID(done)).values(status="failed"))
+    db.commit()
+    assert client.delete(f"{API}/datasets/{dataset}", headers=user).status_code == 204
+    assert client.get(f"{API}/jobs/{done}", headers=user).status_code == 404
+    assert db.get(Job, uuid.UUID(active), populate_existing=True).cancel_requested is True
+    assert client.delete(f"{API}/datasets/{dataset}", headers=user).status_code == 404
