@@ -8,7 +8,7 @@ import streamlit as st
 from automl_forge.ui.api_client import ApiError
 from automl_forge.ui.components import eda_view, leaderboard, plan_view, plots
 from automl_forge.ui.format import duration_text, expired
-from automl_forge.ui.session import cached, guard, require_login, show_error
+from automl_forge.ui.session import cached, go, guard, require_login, show_error
 
 DONE = ("succeeded", "partial_success")
 SECTIONS = [
@@ -142,6 +142,16 @@ else:  # Downloads
     st.subheader("Report")
     link_button("HTML report", f"{jid}:html", "report", format="html")
     link_button("PDF report", f"{jid}:pdf", "report", format="pdf")
+    st.subheader("Deploy")
+    st.caption("Serve the best model as a prediction endpoint with its own API key.")
+    if st.button("Deploy best model"):
+        made = guard(c.deploy_job, jid)
+        st.session_state["new_key"] = {"id": made["deployment_id"], **made}
+    shown = st.session_state.get("new_key")
+    if shown:
+        st.success("Deployed. Copy the key now: it is shown only once.")
+        st.code(shown["api_key"], language=None)
+        go("Open Deployments", "pages/6_Deployments.py", "Deployments", key="to_deployments")
     with st.expander("All files"):
         files = get("artifacts")
         st.dataframe(

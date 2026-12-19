@@ -71,6 +71,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
+    environment: { SERVE_URL: "http://serve:8100" }  # the drift call to the model server
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s, retries: 6 }
     <<: *app
 
@@ -91,5 +92,16 @@ services:
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"], interval: 10s, retries: 6 }
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+
+  serve:                                   # model server + drift; docker compose --profile serving up -d
+    build: { context: ., dockerfile: docker/serve/Dockerfile }
+    ports: ["8100:8100"]
+    profiles: ["serving"]
+    depends_on:
+      api: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
+    deploy: { resources: { limits: { cpus: "2", memory: 3g } } }
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8100/health"], interval: 10s, retries: 6 }
+    <<: *app
 
 volumes: { pgdata: {}, miniodata: {} }

@@ -6,6 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from tests.unit.ui.conftest import LEADERBOARD, PLAN
 
+from automl_forge.ui.api_client import ApiError
 from automl_forge.ui.components import leaderboard, plan_view, stage_tracker
 from automl_forge.ui.format import duration_text, expired
 
@@ -231,3 +232,49 @@ def test_a_normal_user_sees_nothing_of_the_admin_page(fake):
     fake.role = "user"
     at = page("7_Admin.py", fake)
     assert "for administrators" in at.info[0].value and not at.dataframe
+
+
+# --- Deployments ----------------------------------------------------------------------------------
+def test_deploy_shows_the_key_once_with_a_hint_to_copy_it(fake):
+    at = results(fake, "Downloads")
+    button(at, "Deploy best model").click().run()
+    assert ("deploy", "job-done") in fake.calls and not at.exception
+    assert at.code[0].value == "amf_secretkeyvalue" and "only once" in at.success[0].value
+
+
+def test_deployments_page_lists_and_acts(fake):
+    at = page("6_Deployments.py", fake)
+    assert not at.exception, at.exception
+    assert at.dataframe[0].value["requests"].tolist() == [7]
+    assert "X-API-Key" in at.code[0].value and "dep-1" in at.code[0].value
+    button(at, "Pause").click().run()
+    button(at, "Make a new key").click().run()
+    assert ("dep_action", "dep-1", "pause") in fake.calls
+    assert at.code[-1].value == "amf_newkey" and "only once" in at.warning[0].value
+    at.checkbox(key="del:dep-1").check().run()
+    button(at, "Delete deployment").click().run()
+    assert ("dep_delete", "dep-1") in fake.calls
+
+
+def test_drift_report_shows_the_verdict_and_link(fake):
+    at = page("6_Deployments.py", fake)
+    button(at, "Make a drift report").click().run()
+    assert ("drift", "dep-1", 7) in fake.calls
+    assert [m.value for m in at.metric] == ["Yes", "40%", "60"]
+    assert "income" in at.markdown[-1].value and len(at.get("link_button")) == 1
+
+
+def test_not_enough_predictions_for_drift_is_a_plain_message(fake):
+    fake.drift_error = ApiError(
+        409, "Only 3 predictions in the last 7 days; at least 10 are needed"
+    )
+    at = page("6_Deployments.py", fake)
+    button(at, "Make a drift report").click().run()
+    assert not at.exception and "at least 10" in at.error[0].value
+
+
+def test_paused_deployments_offer_resume_and_none_says_so(fake):
+    fake.deps[0]["status"] = "paused"
+    assert has_button(page("6_Deployments.py", fake), "Resume")
+    fake.deps = []
+    assert "Nothing deployed yet" in page("6_Deployments.py", fake).info[0].value

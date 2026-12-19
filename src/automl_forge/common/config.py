@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     mlflow_tracking_uri: str = "http://localhost:5000"
     prefect_api_url: str = "http://localhost:4200/api"
 
+    serve_url: str = "http://localhost:8100"  # where the API reaches the model server
+    serve_public_url: str = "http://localhost:8100"  # what a client is told to call
+    serve_cache_size: int = 4  # models kept in memory by the model server
+    max_deployments_per_user: int = 5
+
     @model_validator(mode="after")
     def _no_placeholder_secrets_in_prod(self) -> "Settings":
         if self.app_env == "prod":

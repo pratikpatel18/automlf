@@ -131,6 +131,24 @@ class ApiClient:
         params: dict[str, Any] = {"limit": limit, **({"status": status} if status else {})}
         return self._call("GET", "/jobs", params=params)["items"]  # type: ignore[no-any-return]
 
+    def deploy_job(self, job_id: str) -> dict[str, Any]:
+        return self._call("POST", f"/jobs/{job_id}/deploy")  # type: ignore[no-any-return]
+
+    def deployments(self) -> list[dict[str, Any]]:
+        return self._call("GET", "/deployments", params={"limit": 100})["items"]  # type: ignore[no-any-return]
+
+    def deployment_action(self, deployment_id: str, action: str) -> dict[str, Any]:
+        """action: pause, resume or rotate-key (the last one returns the new key once)."""
+        return self._call("POST", f"/deployments/{deployment_id}/{action}")  # type: ignore[no-any-return]
+
+    def delete_deployment(self, deployment_id: str) -> None:
+        self._call("DELETE", f"/deployments/{deployment_id}")
+
+    def drift(self, deployment_id: str, window_days: int = 7) -> dict[str, Any]:
+        return self._call(  # type: ignore[no-any-return]
+            "GET", f"/deployments/{deployment_id}/drift", params={"window_days": window_days}
+        )
+
     def admin_users(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._call("GET", "/admin/users", params={"limit": limit})["items"]  # type: ignore[no-any-return]
 

@@ -41,7 +41,7 @@ Trust boundaries:
 - [x] **S-AZ-1** Every repository query is scoped by `owner_id` (datasets, jobs, presets, exports, deployments). *Verify:* IDOR suite → 404 everywhere.
 - [x] **S-AZ-2** Admin routes require `role=admin`. *Verify:* 403 test.
 - [x] **S-AZ-3** Presigned URLs are generated only after the ownership check, expire after 600 s, and cover one object. *Verify:* expired URL → 403 from MinIO.
-- [ ] **S-AZ-4** Deployment API keys: 32 random bytes, prefix `amf_`, stored as SHA-256, shown once, rotatable. *Verify:* DB inspection. *Open:* deployments arrive in Phase 23.
+- [x] **S-AZ-4** Deployment API keys: 32 random bytes, prefix `amf_`, stored as SHA-256, shown once, rotatable. *Verify:* DB inspection. (`test_deployments.py`: the row holds only the hash and the 12-character prefix; a rotated key kills the old one.)
 
 ### 2.3 File upload (Phase 4)
 - [x] **S-UP-1** Extension allowlist (`.csv`, `.xlsx`, `.parquet`) **and** magic bytes (ZIP header for xlsx, `PAR1` for parquet, text sniffing for csv). *Verify:* renamed `.exe` → 415.
@@ -102,11 +102,11 @@ Trust boundaries:
 ### 2.11 Privacy
 - [x] **S-PRIV-1** Deleting datasets/jobs removes MinIO objects and MLflow runs (cleanup script). *Verify:* storage listing after delete.
 - [ ] **S-PRIV-2** Insight Agent payload has aggregates only. *Verify:* unit test on the payload. *Not applicable yet:* there is no Insight Agent; check again if one is added.
-- [ ] **S-PRIV-3** Prediction logs ≤ 30 days; audit events ≤ 180 days. *Partly:* `scripts/cleanup_storage.py` purges audit events (180 d), prediction logs (30 d) and refresh tokens (7 d); the audit and token purge are tested, the prediction-log purge is not (the table has no writer until Phase 23).
+- [ ] **S-PRIV-3** Prediction logs ≤ 30 days; audit events ≤ 180 days. *Partly:* `scripts/cleanup_storage.py` purges audit events (180 d), prediction logs (30 d) and refresh tokens (7 d); the audit and token purge are tested; the prediction-log purge is still untested.
 - [x] **S-PRIV-4** Report and model card include a personal-data handling note.
 
 ### 2.12 Logging & monitoring
-- [ ] **S-LOG-1** `audit_events` written for every event listed in DATABASE.md §2.13. *Partly:* all events of DATABASE.md §2.13 exist except `deploy_create` and `api_key_rotate` (Phase 23); `preset_save` was missing and is added.
+- [x] **S-LOG-1** `audit_events` written for every event listed in DATABASE.md §2.13. All events of DATABASE.md §2.13 are recorded (`preset_save` was added in Phase 22, `deploy_create` and `api_key_rotate` in Phase 23).
 - [ ] **S-LOG-2** Failed-login spikes are filterable in structured logs.
 
 ## 3. Tooling

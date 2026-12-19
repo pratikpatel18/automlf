@@ -97,6 +97,12 @@ class FakeClient:
         self.logged_in = True
         self.plan_error: ApiError | None = None
         self.saved = [{"id": "p1", "name": "My setup"}]
+        self.drift_error = None
+        self.deps = [
+            {"id": "dep-1", "job_id": "job-done", "status": "active", "api_key_prefix": "amf_AbCd1234",
+             "request_count": 7, "model_uri": "models:/job-x-best@champion",
+             "endpoint": "http://s/v1/predict/dep-1", "created_at": "2026-12-19T10:00:00+00:00"},
+        ]  # fmt: skip
         self.users = [
             {"id": "u0", "email": "me@example.com", "role": "admin", "is_active": True,
              "locked_until": None, "created_at": "2026-12-01T10:00:00+00:00"},
@@ -159,6 +165,29 @@ class FakeClient:
     def save_preset(self, name, config):
         self._log("save_preset", name, config)
         return {"id": "p2"}
+
+    # -- deployments ------------------------------------------------------------------------
+    def deploy_job(self, job_id):
+        self._log("deploy", job_id)
+        return {"deployment_id": "dep-1", "api_key": "amf_secretkeyvalue", "endpoint": "http://s/v1/predict/dep-1"}  # fmt: skip
+
+    def deployments(self):
+        return self.deps
+
+    def deployment_action(self, dep_id, action):
+        self._log("dep_action", dep_id, action)
+        return {"api_key": "amf_newkey"} if action == "rotate-key" else {}
+
+    def delete_deployment(self, dep_id):
+        self._log("dep_delete", dep_id)
+
+    def drift(self, dep_id, window_days=7):
+        self._log("drift", dep_id, window_days)
+        if self.drift_error:
+            raise self.drift_error
+        return {"window_days": window_days, "n_reference": 500, "n_current": 60, "dataset_drift": True,
+                "share_drifted": 0.4, "drifted_columns": ["income"], "columns": {},
+                "report_url": "http://minio/report.html"}  # fmt: skip
 
     # -- admin ------------------------------------------------------------------------------
     role = "admin"

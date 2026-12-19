@@ -321,11 +321,11 @@ pre-commit install; pytest
 **Done when:** all items ticked with evidence (sign-off table).
 
 ## Phase 23 — Deployment: model server + drift monitoring
-- ☐ `serve/`: load `models:/job-<id>-best@champion` (LRU cache), API-key auth, schema validation, ≤ 1,000 rows
-- ☐ Deployment endpoints (API.md §8), `deployments` + `prediction_logs`, retention in the cleanup script
-- ☐ Evidently drift (reference = training sample, current = logs); `6_Deployments.py`
-- 🧪 Predict OK; wrong key 401; wrong types 422; drift detected on shifted data; E2E 5
-- 🔍 `curl.exe` a prediction from PowerShell; open the drift report
+- ☑ `serve/`: load `models:/job-<id>-best@champion` (LRU cache), API-key auth, schema validation, ≤ 1,000 rows
+- ☑ Deployment endpoints (API.md §8), `deployments` + `prediction_logs`, retention in the cleanup script (Phase 22)
+- ☑ Evidently drift (reference = a sample of the training data, current = logged inputs); `6_Deployments.py` and a Deploy button on Results
+- 🧪 Predict OK; wrong key 401; wrong types 422; drift detected on shifted data; E2E 5 (`tests/integration/test_deployments.py`, plus 14 unit tests)
+- 🔍 Live HTTP check on the host against the compose stack (see CHANGELOG). ☐ `curl.exe` from PowerShell not run; ☐ the `serve` Docker image not built or run; ☐ drift report not opened in a browser
 
 **Done when:** the best model is servable and monitored in the platform.
 

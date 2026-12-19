@@ -262,7 +262,9 @@ These need job status `succeeded` or `partial_success`, except `/profile`, `/eda
 { "predictions": [ { "label": "Yes", "probabilities": { "No": 0.31, "Yes": 0.69 } } ],
   "model_uri": "models:/job-9a7e4f10-…-best@champion", "latency_ms": 7.2, "warnings": ["3 missing columns filled as NaN"] }
 ```
-- Max 1,000 rows per request.
+- Max 1,000 rows per request (422 above that). A request body is limited to 10 MB and a key to 600 requests/min.
+- Predictions are logged (inputs and outputs) for 30 days and feed the drift report; a response never contains the key.
+- Drift needs at least 10 logged predictions in the window, otherwise `409`. `GET /deployments/{id}/drift` returns `{window_days, n_reference, n_current, dataset_drift, share_drifted, drifted_columns, columns, report_url}`.
 - Schema from `feature_schema.json`:
   - missing columns → NaN (imputed by the pipeline) + warning
   - unknown columns → ignored

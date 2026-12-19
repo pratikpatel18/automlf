@@ -121,7 +121,9 @@ class Tracker:
             return None
         try:
             version = mlflow.register_model(f"runs:/{run_id}/model", self.model_name)
-            MlflowClient().set_registered_model_alias(self.model_name, "champion", version.version)
+            MlflowClient(mlflow.get_tracking_uri()).set_registered_model_alias(
+                self.model_name, "champion", version.version
+            )
             return f"models:/{self.model_name}@champion"
         except Exception as exc:
             log.warning("mlflow_register_failed", error=str(exc))

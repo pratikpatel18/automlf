@@ -9,7 +9,7 @@ from automl_forge.api.middleware import (
     SecurityHeadersMiddleware,
 )
 from automl_forge.api.ratelimit import limiter
-from automl_forge.api.routers import admin, auth, catalog, datasets, health, jobs, menu
+from automl_forge.api.routers import admin, auth, catalog, datasets, deployments, health, jobs, menu
 from automl_forge.common.config import get_settings
 from automl_forge.common.logging import configure_logging
 
@@ -49,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog.router, prefix="/api/v1")
     app.include_router(menu.router, prefix="/api/v1")  # before jobs: POST /jobs/plan
     app.include_router(jobs.router, prefix="/api/v1")
+    app.include_router(deployments.router, prefix="/api/v1")
     app.include_router(admin.router, prefix="/api/v1")
     return app
 
