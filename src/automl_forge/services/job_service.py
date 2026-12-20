@@ -144,9 +144,10 @@ class JobService:
         return job
 
     def _queue(self, job: Job) -> None:
-        from automl_forge.orchestration.submit import submit  # imports Prefect: keep it lazy
-
         try:
+            # lazy (Prefect is heavy) and inside the try: an import failure must not strand the job
+            from automl_forge.orchestration.submit import submit
+
             submit(self.session, job.id)
             self.session.commit()
         except Exception as exc:

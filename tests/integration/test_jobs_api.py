@@ -151,6 +151,18 @@ def test_a_queue_failure_is_503_and_leaves_no_job_behind(client, user, dataset, 
     assert client.get(f"{API}/jobs", headers=user).json()["total"] == 0
 
 
+def test_a_failed_prefect_import_is_503_and_leaves_no_job_behind(
+    client, user, dataset, monkeypatch
+):
+    """Prefect fails at import when its home folder is not writable (a read-only container)."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "automl_forge.orchestration.submit", None)  # import -> error
+    r = create(client, user, dataset)
+    assert r.status_code == 503
+    assert client.get(f"{API}/jobs", headers=user).json()["total"] == 0
+
+
 # --- IDOR -----------------------------------------------------------------------------------------
 def test_another_users_job_and_dataset_are_404_everywhere(client, user, other, dataset, queue):
     jid = create(client, user, dataset).json()["id"]

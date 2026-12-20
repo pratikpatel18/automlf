@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     light_profile_sample_rows: int = 100_000
     max_active_jobs_per_user: int = 2
     max_parallel_trainers: int = 2
-    demo_password: str = "change-me"
+    demo_password: str = "change-me-demo"
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

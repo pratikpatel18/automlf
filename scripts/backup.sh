@@ -10,5 +10,15 @@ done
 docker compose run --rm --no-deps --entrypoint sh -v "$PWD/backups/minio:/backup" minio-init -c \
   'mc alias set src http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite src /backup'
 [ "$(date +%u)" = 7 ] && for db in automl mlflow; do cp "backups/${db}_$d.dump" "backups/${db}_weekly_$d.dump"; done
+# Off-VM copy, encrypted (S-INF-5): set BACKUP_GPG_RECIPIENT to a public key imported on the VM.
+# The private key stays off the VM, so a stolen VM cannot read its own backups.
+if [ -n "${BACKUP_GPG_RECIPIENT:-}" ]; then
+  mkdir -p backups/offsite
+  tar -C backups -cf - "automl_$d.dump" "mlflow_$d.dump" minio \
+    | gpg --batch --yes --trust-model always --encrypt --recipient "$BACKUP_GPG_RECIPIENT" \
+          --output "backups/offsite/automl-forge_$d.tar.gpg"
+  find backups/offsite -name '*.tar.gpg' -mtime +7 -delete
+  echo "encrypted: backups/offsite/automl-forge_$d.tar.gpg (copy it off the VM, e.g. rclone or scp)"
+fi
 find backups -maxdepth 1 -name '*_20*.dump' ! -name '*weekly*' -mtime +7 -delete
 find backups -maxdepth 1 -name '*weekly*.dump' -mtime +28 -delete

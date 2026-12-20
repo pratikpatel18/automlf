@@ -50,12 +50,13 @@ jobs:
     timeout-minutes: 30
     strategy:
       matrix:
-        image: [api, worker, ui]
+        image: [api, worker, ui, serve, mlflow]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: build
         run: docker build -f docker/${{ matrix.image }}/Dockerfile -t automl-forge-${{ matrix.image }}:scan .
       - name: trivy (fails on fixable HIGH/CRITICAL)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 image \
-            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 automl-forge-${{ matrix.image }}:scan
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/ig:ro" \
+            aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /ig \
+            --exit-code 1 automl-forge-${{ matrix.image }}:scan

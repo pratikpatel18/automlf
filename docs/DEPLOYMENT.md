@@ -39,7 +39,7 @@ MAX_COLS=500
 LIGHT_PROFILE_SAMPLE_ROWS=100000      # light profile at upload (Menu Card)
 MAX_ACTIVE_JOBS_PER_USER=2            # validation rule V-16
 MAX_PARALLEL_TRAINERS=2               # concurrent trainers per job
-DEMO_PASSWORD=change-me               # used by scripts/seed_demo.py
+DEMO_PASSWORD=change-me-demo          # used by scripts/seed_demo.py; at least 10 characters
 
 # ---------- postgres ----------
 POSTGRES_HOST=postgres

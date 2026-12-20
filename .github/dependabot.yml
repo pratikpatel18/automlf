@@ -13,6 +13,18 @@ updates:
   - package-ecosystem: docker
     directory: /docker/ui
     schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /docker/serve
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /docker/mlflow
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /docker/minio
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose   # the digests pinned in docker-compose*.yml
+    directory: /
+    schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

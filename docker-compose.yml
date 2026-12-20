@@ -1,12 +1,19 @@
 name: automl-forge
+# Images are pinned by digest (S-INF-4); Dependabot proposes the updates.
 x-app: &app
   env_file: .env
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]            # uid 10001 on ports > 1024 needs no Linux capabilities (S-INF-3)
+# Read-only root filesystem; only /tmp and the home folder (library caches) are writable, in memory.
+# The worker is left writable: a job's files can be larger than memory.
+x-readonly: &readonly
+  read_only: true
+  tmpfs: ["/tmp:size=512m", "/home/app:size=64m,uid=10001,gid=10001"]   # owned by the app user
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD}"
       AUTOML_DB: "${AUTOML_DB}"
@@ -19,15 +26,18 @@ services:
       - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]   # the entrypoint switches to the postgres user
 
   minio:
-    image: chainguard/minio:latest
+    image: chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     command: server /data --console-address ":9001"
     environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
     ports: ["9000:9000", "9001:9001"]
     volumes: [miniodata:/data]
     healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]                            # Chainguard image: non-root, port > 1024
 
   minio-init:
     build: ./docker/minio
@@ -50,10 +60,10 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:5000/health')"]
       interval: 10s
       retries: 10
-    <<: *app
+    <<: [*app, *readonly]
 
   prefect-server:
-    image: prefecthq/prefect:3-python3.11
+    image: prefecthq/prefect:3-python3.11@sha256:07ed5338c44a3d56432fac5bea334da72f883cd19bde017880c8cd7ff5385ed0
     command: prefect server start --host 0.0.0.0
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:${PREFECT_DB_PASSWORD}@postgres:5432/prefect
@@ -64,6 +74,8 @@ services:
       interval: 10s
       retries: 12
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
 
   api:
     build: { context: ., dockerfile: docker/api/Dockerfile }
@@ -73,7 +85,7 @@ services:
       minio-init: { condition: service_completed_successfully }
     environment: { SERVE_URL: "http://serve:8100" }  # the drift call to the model server
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s, retries: 6 }
-    <<: *app
+    <<: [*app, *readonly]
 
   worker:                                  # Prefect process worker on pool automl-pool
     build: { context: ., dockerfile: docker/worker/Dockerfile }
@@ -92,6 +104,8 @@ services:
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"], interval: 10s, retries: 6 }
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    <<: *readonly
 
   serve:                                   # model server + drift; docker compose --profile serving up -d
     build: { context: ., dockerfile: docker/serve/Dockerfile }
@@ -102,6 +116,6 @@ services:
       mlflow: { condition: service_healthy }
     deploy: { resources: { limits: { cpus: "2", memory: 3g } } }
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8100/health"], interval: 10s, retries: 6 }
-    <<: *app
+    <<: [*app, *readonly]
 
 volumes: { pgdata: {}, miniodata: {} }

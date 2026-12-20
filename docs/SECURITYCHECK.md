@@ -87,11 +87,11 @@ Trust boundaries:
 - [x] **S-SEC-4** Logs redact keys matching `password|secret|token|key|authorization`.
 
 ### 2.9 Infrastructure (Phase 24 cloud)
-- [ ] **S-INF-1** In prod only Caddy publishes ports (80/443). Postgres, Prefect, MLflow and the MinIO console are internal or reachable via SSH tunnel only. *Verify:* `nmap` from outside. *Partly:* local rehearsal of `docker-compose.prod.yml`: 8000/8501/8100/9000/9001 refused, 5000/4200 only on 127.0.0.1; `nmap` on a VM not done.
-- [ ] **S-INF-2** HTTPS everywhere (Caddy automatic TLS). *Partly:* locally all four sites served over HTTPS (Caddy's internal CA) and HTTP redirects with 308; Let's Encrypt on a real domain not done.
-- [ ] **S-INF-3** Containers non-root, `no-new-privileges`, `read_only` where possible.
-- [ ] **S-INF-4** Base images pinned by digest; trivy shows no unfixed HIGH/CRITICAL.
-- [ ] **S-INF-5** Off-VM backups encrypted.
+- [ ] **S-INF-1** In prod only Caddy publishes ports (80/443). Postgres, Prefect, MLflow and the MinIO console are internal or reachable via SSH tunnel only. *Verify:* `nmap` from outside. *Partly:* local rehearsal of `docker-compose.prod.yml`: 8000/8501/8100/9000/9001 refused, 5000/4200 only on 127.0.0.1; `nmap` on a VM not done: cloud is prepared, not deployed (decision 2026-12-20).
+- [ ] **S-INF-2** HTTPS everywhere (Caddy automatic TLS). *Partly:* locally all four sites served over HTTPS (Caddy's internal CA) and HTTP redirects with 308; Let's Encrypt on a real domain not done: cloud is prepared, not deployed (decision 2026-12-20).
+- [x] **S-INF-3** Containers non-root, `no-new-privileges`, `read_only` where possible. App images run as uid 10001; every service has `no-new-privileges`; the app services, MinIO and Prefect drop all capabilities (Caddy keeps only `NET_BIND_SERVICE`); `api`, `ui`, `serve` and `mlflow` have a read-only root with `/tmp` and the home folder in memory. The worker stays writable (job files can exceed memory); Postgres keeps its default capabilities (its entrypoint switches user). Verified: writes to `/app` are refused, and upload → plan → job → ZIP → deploy → predict → drift all pass on the hardened stack.
+- [x] **S-INF-4** Base images pinned by digest; trivy shows no unfixed HIGH/CRITICAL. Every `FROM` and compose `image:` is pinned by digest and Dependabot updates them. trivy passes on all five images with `.trivyignore`, which lists the accepted advisories of §5 (starlette, pyarrow, pillow, MLflow server); `setuptools`/`wheel` from the base image are upgraded in each image. CI scans all five.
+- [x] **S-INF-5** Off-VM backups encrypted. `scripts/backup.sh` writes a gpg archive to a public key (`BACKUP_GPG_RECIPIENT`); the private key stays off the VM. Round-trip tested with a throwaway key: no readable text in the archive, all files restored.
 
 ### 2.10 Dependencies & supply chain
 - [ ] **S-DEP-1** Pinned requirements (hashes for prod images). *Open:* no lockfile with hashes yet (Phase 24).
@@ -145,6 +145,7 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy imag
 | pyarrow 17 (1 advisory) | the fix (23.0.1) needs NumPy 2; the stack is pinned to NumPy 1.26 | Parquet parsing of user uploads | NumPy 2 migration |
 | orjson 3.13.0 (4 advisories, no fixed version published) | pulled in by Prefect | Worker | an upstream fix |
 | pillow 11.3 and streamlit 1.40 (about 57 advisories) | streamlit 1.40 pins pillow<12; the audit of `ui.txt` is report-only in CI | Dashboard container; it does not process uploaded images | a newer Streamlit |
+| MLflow server 2.17 (21 advisories, 6 critical) | 3.x is a major upgrade of the tracking server and its database | Not reachable from outside: no published port in prod (127.0.0.1 only, for an SSH tunnel); only the API, worker and model server talk to it | Upgrade the `mlflow` image to 3.x with a database migration |
 | S-UP-7 parse timeout | no wall-clock limit on parsing; memory and size are bounded (row/column limits, 200 MB) | Worker CPU time | a subprocess with a timeout in `core/loaders.py` |
 | S-INF-1…5, S-DEP-1, S-AZ-4 | Phase 23/24 | | |
 | `security.yml`, Dependabot, gitleaks in CI | written, never run on GitHub | | first push |

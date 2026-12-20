@@ -2,7 +2,7 @@
 # Only Caddy is public. Prefect and MLflow stay on the VM's loopback for SSH tunnels.
 services:
   caddy:
-    image: caddy:2.8-alpine
+    image: caddy:2.8-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
@@ -11,6 +11,9 @@ services:
       FILES_DOMAIN: ${FILES_DOMAIN:?set FILES_DOMAIN}
       MODEL_DOMAIN: ${MODEL_DOMAIN:?set MODEL_DOMAIN}
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]   # binds 80 and 443
     depends_on: [ui, api, minio, serve]
   minio: { ports: !reset [] }
   # Caddy sets X-Forwarded-For; trusting it from any peer is safe only because no port is published
