@@ -87,8 +87,8 @@ Trust boundaries:
 - [x] **S-SEC-4** Logs redact keys matching `password|secret|token|key|authorization`.
 
 ### 2.9 Infrastructure (Phase 24 cloud)
-- [ ] **S-INF-1** In prod only Caddy publishes ports (80/443). Postgres, Prefect, MLflow and the MinIO console are internal or reachable via SSH tunnel only. *Verify:* `nmap` from outside.
-- [ ] **S-INF-2** HTTPS everywhere (Caddy automatic TLS).
+- [ ] **S-INF-1** In prod only Caddy publishes ports (80/443). Postgres, Prefect, MLflow and the MinIO console are internal or reachable via SSH tunnel only. *Verify:* `nmap` from outside. *Partly:* local rehearsal of `docker-compose.prod.yml`: 8000/8501/8100/9000/9001 refused, 5000/4200 only on 127.0.0.1; `nmap` on a VM not done.
+- [ ] **S-INF-2** HTTPS everywhere (Caddy automatic TLS). *Partly:* locally all four sites served over HTTPS (Caddy's internal CA) and HTTP redirects with 308; Let's Encrypt on a real domain not done.
 - [ ] **S-INF-3** Containers non-root, `no-new-privileges`, `read_only` where possible.
 - [ ] **S-INF-4** Base images pinned by digest; trivy shows no unfixed HIGH/CRITICAL.
 - [ ] **S-INF-5** Off-VM backups encrypted.
@@ -148,7 +148,7 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy imag
 | S-UP-7 parse timeout | no wall-clock limit on parsing; memory and size are bounded (row/column limits, 200 MB) | Worker CPU time | a subprocess with a timeout in `core/loaders.py` |
 | S-INF-1…5, S-DEP-1, S-AZ-4 | Phase 23/24 | | |
 | `security.yml`, Dependabot, gitleaks in CI | written, never run on GitHub | | first push |
-| Rate limits | counters live in memory per worker process and key on the direct peer IP behind a proxy | Limits are about 2x looser with 2 workers | Phase 24 (shared store, trusted `X-Forwarded-For`) |
+| Rate limits | counters live in memory per worker process | Limits are about 2x looser with 2 workers | A shared store (Redis) before more workers or hosts. Behind Caddy the client IP now comes from `X-Forwarded-For` (`--proxy-headers`, verified in the Phase 24 rehearsal) |
 
 ## 6. Sign-off
 

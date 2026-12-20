@@ -16,6 +16,10 @@ services:
   # Caddy sets X-Forwarded-For; trusting it from any peer is safe only because no port is published
   api:
     ports: !reset []
+    environment:  # the links the API hands out must use the public names, not the dev ones
+      SERVE_PUBLIC_URL: https://${MODEL_DOMAIN}
+      S3_PUBLIC_ENDPOINT_URL: https://${FILES_DOMAIN}
+      CORS_ORIGINS: https://${UI_DOMAIN}
     command: [uvicorn, "automl_forge.api.main:app", --host, 0.0.0.0, --port, "8000", --workers, "2",
               --proxy-headers, --forwarded-allow-ips, "*"]
   ui: { ports: !reset [] }

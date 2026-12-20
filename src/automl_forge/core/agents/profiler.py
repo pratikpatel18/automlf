@@ -36,10 +36,15 @@ def _num_parse_ratio(s: pd.Series) -> float:
 
 def _is_datetime_text(s: pd.Series) -> bool:
     s = s.head(_TYPE_SAMPLE).astype(str)
+    # cheap rejections first: parsing every value as a date is the slowest step of a plan
+    if s.str.contains(r"\d").mean() < 0.9:  # dates have digits; names and labels do not
+        return False
     if _num_parse_ratio(s) >= 0.95:  # years or codes stored as text stay numeric
         return False
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        if pd.to_datetime(s.head(20), errors="coerce", utc=True).notna().mean() < 0.5:
+            return False  # shortcut: trusts the first 20 values; a column needs 90% to pass
         parsed = pd.to_datetime(s, errors="coerce", utc=True)
     return bool(parsed.notna().mean() >= 0.9)
 

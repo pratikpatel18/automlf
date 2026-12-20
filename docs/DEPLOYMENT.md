@@ -258,18 +258,13 @@ sudo ufw allow 22,80,443/tcp && sudo ufw enable
 - Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) are bound to `127.0.0.1` for SSH tunnels only. (`docker compose ... config` shows the result; checked in Phase 24.)
 - Starts the API and the model server with `--proxy-headers`, so per-IP rate limits see the real client address from Caddy's `X-Forwarded-For` and not Caddy's own. This is safe only because no port of those services is published.
 - Adds `caddy` with the repo's `Caddyfile` (the four names come from `.env`):
-```caddyfile
-{$UI_DOMAIN}     { reverse_proxy ui:8501 }
-{$API_DOMAIN}    { reverse_proxy api:8000 }
-{$FILES_DOMAIN}  { reverse_proxy minio:9000 }   # presigned downloads
-{$MODEL_DOMAIN}  { reverse_proxy serve:8100 }
-```
+`{$UI_DOMAIN}` → `ui:8501`, `{$API_DOMAIN}` → `api:8000`, `{$FILES_DOMAIN}` → `minio:9000` (presigned downloads), `{$MODEL_DOMAIN}` → `serve:8100`. Caddy needs each block over several lines: a one-line `name { reverse_proxy … }` is a syntax error.
 - Admin UIs: `ssh -L 4200:127.0.0.1:4200 -L 5000:127.0.0.1:5000 ubuntu@<vm-ip>`.
 - To use real S3/GCS instead of MinIO, change only `S3_*` variables (ADR-007).
 
 ## 6. Backups & restore
 
-`scripts/backup.sh` does all of the following and prunes to 7 daily + 4 weekly (`0 3 * * * /home/ubuntu/automlf/scripts/backup.sh`). By hand:
+`scripts/backup.sh` does all of the following (on Windows Git Bash run it with `MSYS_NO_PATHCONV=1`) and prunes to 7 daily + 4 weekly (`0 3 * * * /home/ubuntu/automlf/scripts/backup.sh`). By hand:
 
 ```bash
 # nightly cron

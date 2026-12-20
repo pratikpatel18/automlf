@@ -18,9 +18,9 @@ def user_key(request: Request) -> str:
     return f"ip:{get_remote_address(request)}"
 
 
-# shortcut: in-memory counters per worker process (2 uvicorn workers => ~2x the stated limit) and
-# the client IP is the direct peer (behind Caddy that is the proxy). Phase 24: shared store
-# (Redis) + X-Forwarded-For from the trusted proxy only.
+# shortcut: in-memory counters per worker process (2 uvicorn workers => ~2x the stated limit);
+# move to a shared store (Redis) for more workers or hosts. Behind Caddy the client IP comes from
+# X-Forwarded-For (docker-compose.prod.yml starts uvicorn with --proxy-headers).
 limiter = Limiter(key_func=user_key, default_limits=["300/minute"])
 
 AUTH_LIMIT = "10/minute"  # keyed by IP: there is no user yet

@@ -330,11 +330,11 @@ pre-commit install; pytest
 **Done when:** the best model is servable and monitored in the platform.
 
 ## Phase 24 — Quality & release: CI/CD, E2E, benchmarks, cloud deploy, v1.0
-- ◐ `release.yml` (tag `v*` → four images to GHCR + GitHub release from the CHANGELOG) written, never run; `ci.yml` / `integration.yml` unchanged
+- ◐ `release.yml` (tag `v*` → four images to GHCR + GitHub release from the CHANGELOG) written, never run (needs a tag); all four images build locally; `ci.yml` / `integration.yml` unchanged
 - ☐ All E2E scenarios (TESTING.md §5.14) and golden floors (§5.15) green
 - ☑ `scripts/benchmark.py` → `docs/BENCHMARKS.md` (5 datasets, all at or above their floor; Wine floor lowered to 0.27, see BENCHMARKS.md); `tests/golden/test_floors.py` (marker `slow`)
-- ◐ Light load test: `tests/load/locustfile.py` + `requirements/load.txt` written; ☐ not run yet
-- ◐ `Caddyfile`, `docker-compose.prod.yml` (only Caddy public; API and model server trust its `X-Forwarded-For`), `scripts/backup.sh` (backup ran on the dev stack, the app DB dump restored with matching counts); ☐ local HTTPS rehearsal, ☐ cloud VM, ☐ S-INF items
+- ☑ Light load test, 20 users for 90 s, 3 parallel jobs: 0 failures in 1,657 requests, reads p50 ≈ 50 ms / p95 ≤ 460 ms, plan p95 2.2 s, upload p95 4.5 s, 3/3 jobs succeeded. Found and fixed: plan preview 13 s p50 under load (date detection parsed every text value; now 0.57 s)
+- ◐ `Caddyfile`, `docker-compose.prod.yml`, `scripts/backup.sh`. Local rehearsal with `*.localhost` names: the four sites answer over HTTPS, HTTP redirects (308), 8000/8501/8100/9000/9001 refused, MLflow and Prefect on loopback only, the audit row records the client IP (not Caddy's, not a spoofed `X-Forwarded-For`), deploy → `curl.exe` predict from PowerShell → 401 on a wrong key → drift → report downloaded through the files site. Backup ran and its app DB dump restored with matching counts. Found and fixed: the Caddyfile did not parse; the public URLs stayed on dev values. ☐ cloud VM, DNS and Let's Encrypt, ☐ `nmap` from outside
 - ☐ README screenshots/GIF, architecture image; final CHANGELOG
 - ☐ Viva kit: WALKTHROUGH Part A script, slides, backup video, rehearse "add CatBoost" and "add quantile scaling" live
 - 🔍 Fresh-machine test: clone → compose up → demo in < 15 min
