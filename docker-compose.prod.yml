@@ -2,7 +2,7 @@
 # Only Caddy is public. Prefect and MLflow stay on the VM's loopback for SSH tunnels.
 services:
   caddy:
-    image: caddy:2.8-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
