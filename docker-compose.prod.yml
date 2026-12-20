@@ -1,0 +1,29 @@
+# docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile serving up -d --build
+# Only Caddy is public. Prefect and MLflow stay on the VM's loopback for SSH tunnels.
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      UI_DOMAIN: ${UI_DOMAIN:?set UI_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN:?set FILES_DOMAIN}
+      MODEL_DOMAIN: ${MODEL_DOMAIN:?set MODEL_DOMAIN}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    depends_on: [ui, api, minio, serve]
+  minio: { ports: !reset [] }
+  # Caddy sets X-Forwarded-For; trusting it from any peer is safe only because no port is published
+  api:
+    ports: !reset []
+    command: [uvicorn, "automl_forge.api.main:app", --host, 0.0.0.0, --port, "8000", --workers, "2",
+              --proxy-headers, --forwarded-allow-ips, "*"]
+  ui: { ports: !reset [] }
+  serve:
+    ports: !reset []
+    command: [uvicorn, "automl_forge.serve.app:app", --host, 0.0.0.0, --port, "8100",
+              --proxy-headers, --forwarded-allow-ips, "*"]
+  mlflow: { ports: !override ["127.0.0.1:5000:5000"] }
+  prefect-server: { ports: !override ["127.0.0.1:4200:4200"] }
+volumes:
+  caddy_data:

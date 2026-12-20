@@ -246,26 +246,30 @@ docker compose down -v                             # stop and DELETE all data
 sudo apt update && sudo apt install -y docker.io docker-compose-v2 git ufw
 sudo usermod -aG docker $USER && newgrp docker
 git clone https://github.com/pratikpatel18/automlf.git && cd automlf
-cp .env.example .env && nano .env     # APP_ENV=prod, fresh secrets, real domains in CORS_ORIGINS / S3_PUBLIC_ENDPOINT_URL / SERVE_PUBLIC_URL
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+cp .env.example .env && nano .env     # APP_ENV=prod, fresh secrets, real domains in CORS_ORIGINS / S3_PUBLIC_ENDPOINT_URL / SERVE_PUBLIC_URL,
+                                      # and UI_DOMAIN, API_DOMAIN, FILES_DOMAIN, MODEL_DOMAIN (four DNS A records to the VM)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile serving up -d --build
 docker compose exec api alembic upgrade head
 docker compose exec worker python -m automl_forge.orchestration.deploy
 sudo ufw allow 22,80,443/tcp && sudo ufw enable
 ```
 
 `docker-compose.prod.yml`:
-- Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) are bound to `127.0.0.1` for SSH tunnels only.
-- Adds `caddy` with the repo's `Caddyfile`:
+- Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) are bound to `127.0.0.1` for SSH tunnels only. (`docker compose ... config` shows the result; checked in Phase 24.)
+- Starts the API and the model server with `--proxy-headers`, so per-IP rate limits see the real client address from Caddy's `X-Forwarded-For` and not Caddy's own. This is safe only because no port of those services is published.
+- Adds `caddy` with the repo's `Caddyfile` (the four names come from `.env`):
 ```caddyfile
-automl.example.com        { reverse_proxy ui:8501 }
-api.automl.example.com    { reverse_proxy api:8000 }
-files.automl.example.com  { reverse_proxy minio:9000 }   # presigned downloads
-model.automl.example.com  { reverse_proxy serve:8100 }   # Phase 23
+{$UI_DOMAIN}     { reverse_proxy ui:8501 }
+{$API_DOMAIN}    { reverse_proxy api:8000 }
+{$FILES_DOMAIN}  { reverse_proxy minio:9000 }   # presigned downloads
+{$MODEL_DOMAIN}  { reverse_proxy serve:8100 }
 ```
 - Admin UIs: `ssh -L 4200:127.0.0.1:4200 -L 5000:127.0.0.1:5000 ubuntu@<vm-ip>`.
 - To use real S3/GCS instead of MinIO, change only `S3_*` variables (ADR-007).
 
 ## 6. Backups & restore
+
+`scripts/backup.sh` does all of the following and prunes to 7 daily + 4 weekly (`0 3 * * * /home/ubuntu/automlf/scripts/backup.sh`). By hand:
 
 ```bash
 # nightly cron

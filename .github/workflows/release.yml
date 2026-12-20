@@ -1,0 +1,33 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write   # the GitHub release
+  packages: write   # GHCR
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push the four images
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          for s in api worker ui serve; do
+            img="ghcr.io/${OWNER,,}/automlf-$s"
+            docker build -f docker/$s/Dockerfile -t "$img:$TAG" -t "$img:latest" .
+            docker push "$img:$TAG" && docker push "$img:latest"
+          done
+      - name: GitHub release from the CHANGELOG
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # the newest entry: from the first "- Phase" line to the blank line after it
+          awk '/^- Phase/{f=1} f{print} f&&/^$/{exit}' docs/CHANGELOG.md > notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file notes.md

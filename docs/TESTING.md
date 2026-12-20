@@ -22,7 +22,7 @@ Project rule: **no phase is done until its tests pass in CI.** Every phase in [T
 | UI | `streamlit.testing.v1.AppTest` | CI | < 1 min |
 | E2E | pytest + compose stack | PRs to `main`, release | < 15 min |
 | Golden | pytest, marker `slow` | nightly + before release | < 10 min |
-| Load (light) | locust | Phase 24, manual | – |
+| Load (light) | locust (`tests/load/locustfile.py`, `requirements/load.txt`) | Phase 24, manual | – |
 | Security | bandit, pip-audit, gitleaks, trivy, malicious fixtures | CI (`security.yml`) | < 3 min |
 
 ## 2. Coverage targets
@@ -186,7 +186,7 @@ Tests 1–5 are added in Phase 8; test 6 in Phase 11.
 |---|---|---|
 | Titanic | ROC AUC | ≥ 0.84 |
 | Telco Churn | ROC AUC | ≥ 0.83 |
-| Wine Quality | F1 macro | ≥ 0.35 |
+| Wine Quality | F1 macro | ≥ 0.27 (3 CV folds: class 9 has only 5 rows; 0.35 was planned, but it counted duplicate rows that leak test into train; see BENCHMARKS.md) |
 | House Prices | RMSE | ≤ 32,000 |
 | Adult Income | ROC AUC | ≥ 0.90 |
 

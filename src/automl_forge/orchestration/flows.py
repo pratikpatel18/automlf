@@ -178,12 +178,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--preset", default="balanced")
     ap.add_argument("-a", "--algorithm", action="append", metavar="KEY")
     ap.add_argument("--mlflow-uri")
+    ap.add_argument("--budget", type=int, metavar="MIN", help="tuning budget in minutes")
+    ap.add_argument("--metric", help="ranking metric (default: the task's default)")
+    ap.add_argument("--cv-folds", type=int, metavar="K")
     args = ap.parse_args(argv)
     out = args.out or Path("runs/flow") / args.local.stem
     body: dict[str, Any] = {"dataset_id": str(uuid.uuid4()), "target": args.target,
                             "preset": args.preset}  # fmt: skip
     if args.algorithm:
         body["algorithms"] = args.algorithm
+    if args.budget:
+        body["tuning"] = {"budget_minutes": args.budget}
+    evaluation = {"metric": args.metric, "cv_folds": args.cv_folds}
+    if any(evaluation.values()):
+        body["evaluation"] = {k: v for k, v in evaluation.items() if v}
     spec = JobSpec(out.name, JobConfig.model_validate(body), args.target, None, None,
                    args.local.stem, args.local)  # fmt: skip
     store = Store()
