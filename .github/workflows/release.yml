@@ -28,6 +28,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          # the newest entry: from the first "- Phase" line to the blank line after it
-          awk '/^- Phase/{f=1} f{print} f&&/^$/{exit}' docs/CHANGELOG.md > notes.md
+          # the [Unreleased] section (rename it to the version before tagging)
+          awk '/^## \[/{n++} n==1' docs/CHANGELOG.md > notes.md
           gh release create "$TAG" --title "$TAG" --notes-file notes.md

@@ -10,6 +10,35 @@ Example: **Telco Customer Churn** (7,043 rows, 21 columns, target `Churn` = Yes/
 
 ## Part A — User journey
 
+### Viva demo script (10 minutes)
+
+Before the viva: `docker compose --profile serving up -d`, run `python -m scripts.seed_demo`, and start one
+Telco job in advance (the `balanced` preset takes about 4 minutes) so the results are ready. Keep the
+backup video open in another tab.
+
+| Time | Show | Say |
+|---|---|---|
+| 0:00 | README, architecture diagram | "Tabular AutoML for people who don't code, without hiding the decisions it makes." |
+| 0:45 | Log in, Datasets → Telco → EDA | Types found automatically, missing values, target balance, the key insights. |
+| 2:00 | New Job → Menu Card | Everything on Auto; open one section and one column override to show control. |
+| 3:00 | **Plan preview** | "Every column, every step and the reason, before any compute is spent." |
+| 3:45 | Run a `quick` job, Job Progress | 10 stages live; Prefect retries and cancellation. |
+| 5:00 | Results of the prepared job | Leaderboard vs the baseline, plots, SHAP, the audit log's `decided_by`. |
+| 6:30 | Download ZIP, run `predict.py` | The inference kit runs outside the platform. |
+| 7:30 | Deploy → `curl.exe` → Drift report | API key shown once; the same `predict.py` serves; shifted inputs are flagged. |
+| 8:45 | `docs/BENCHMARKS.md`, test counts | Five datasets above their floors; ~650 unit + 126 integration tests; load test. |
+| 9:30 | Questions | Have Part C (add CatBoost, add quantile scaling) ready to do live. |
+
+Slides: [viva/slides.md](viva/slides.md) (Marp: `npx @marp-team/marp-cli docs/viva/slides.md --pptx`).
+
+If anything fails live, switch to the backup video at the same step and say what went wrong.
+
+Likely questions:
+- *How do you stop leakage?* Every stateful step is fitted inside the scikit-learn pipeline on training folds only (ARCHITECTURE.md §6), and leakage tests block a merge.
+- *Why was Wine Quality's floor lowered?* 1,177 duplicate rows: with them, copies of test rows sit in the training data, and scores look better than they are (BENCHMARKS.md).
+- *What happens with a 1 GB file?* Upload is capped (`MAX_UPLOAD_MB`), the plan preview samples, and a job can set `data.sample_rows`.
+- *Is the model server secure?* Keys are stored as SHA-256 only, every bad key gets the same 401, requests are rate-limited, and only Caddy is public in prod.
+
 ### Step 1 · Log in
 Open `http://localhost:8501` and log in or register.
 

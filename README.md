@@ -58,6 +58,36 @@ Done by hand, this is slow, error-prone (especially **data leakage**) and rarely
 | **Real orchestration** | Prefect flow with retries, timeouts, cancellation, live per-stage status |
 | **Reproducible, portable output** | Seeds + config + versions + MLflow runs; the ZIP's inference kit runs anywhere |
 
+### Architecture
+
+```mermaid
+flowchart LR
+    B([Browser]) --> UI[Streamlit dashboard<br/>:8501]
+    UI -- "HTTP + JWT" --> API[FastAPI API<br/>:8000]
+    C([API client]) -- "X-API-Key" --> SV[Model server<br/>:8100]
+    API --> PG[(PostgreSQL<br/>app · prefect · mlflow)]
+    API --> S3[(MinIO<br/>datasets · artifacts · exports)]
+    API -- "submit job" --> PF[Prefect server<br/>:4200]
+    PF --> W[Prefect worker<br/>10-stage ML flow]
+    W --> PG
+    W --> S3
+    W --> ML[MLflow<br/>tracking + registry]
+    SV -- "champion model" --> ML
+    SV -- "prediction logs" --> PG
+    API -- "drift report" --> SV
+```
+
+The API never trains anything: it validates, stores and submits. The worker runs the pipeline; the
+model server loads the registered champion. More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Screenshots
+
+| Menu Card (New Job) | Results |
+|---|---|
+| ![New Job](docs/screenshots/new_job.png) | ![Results](docs/screenshots/results.png) |
+| **Dataset EDA** | **Deployments + drift** |
+| ![Datasets](docs/screenshots/datasets.png) | ![Deployments](docs/screenshots/deployments.png) |
+
 ## 4. Tech stack
 
 | Layer | Technology |
@@ -102,6 +132,9 @@ docker compose exec api python -m scripts.seed_demo              # optional: dem
 | Model server (optional) | http://localhost:8100 |
 
 Demo login after seeding: `demo@automlforge.local` / the `DEMO_PASSWORD` from `.env`. Details: [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Model server (deploy + drift): `docker compose --profile serving up -d serve`.
+Production (one VM, HTTPS by Caddy): `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile serving up -d` ([DEPLOYMENT.md §5](docs/DEPLOYMENT.md)).
 
 ## 6. Documentation map
 
@@ -157,7 +190,19 @@ To keep the docs consistent, each fact is defined in exactly **one** file. The o
 | 14 | One-click deployment + drift (optional) | Phase 23 |
 
 ## 8. Status
-📐 Design complete (docs v0.0.3). Implementation starts at **Phase 0** ([TODO.md](docs/TODO.md)).
+Phases 0–23 are built and tested; Phase 24 (release) is in progress ([TODO.md](docs/TODO.md)).
+
+Benchmarks, `balanced` preset, 5-minute tuning budget, held-out test split ([BENCHMARKS.md](docs/BENCHMARKS.md)):
+
+| Dataset | Metric | Score | Best model |
+|---|---|---|---|
+| Titanic | ROC AUC | 0.857 | XGBoost |
+| Telco Churn | ROC AUC | 0.844 | LightGBM |
+| Adult Income | ROC AUC | 0.933 | LightGBM |
+| House Prices | RMSE | 28,999 | LightGBM |
+| Wine Quality (7 classes) | F1 macro | 0.286 | Random forest |
+
+Light load test: 20 concurrent users for 90 s, 3 parallel jobs, 0 failures in 1,657 requests.
 
 ## 9. License
 MIT

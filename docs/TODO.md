@@ -335,8 +335,8 @@ pre-commit install; pytest
 - ☑ `scripts/benchmark.py` → `docs/BENCHMARKS.md` (5 datasets, all at or above their floor; Wine floor lowered to 0.27, see BENCHMARKS.md); `tests/golden/test_floors.py` (marker `slow`)
 - ☑ Light load test, 20 users for 90 s, 3 parallel jobs: 0 failures in 1,657 requests, reads p50 ≈ 50 ms / p95 ≤ 460 ms, plan p95 2.2 s, upload p95 4.5 s, 3/3 jobs succeeded. Found and fixed: plan preview 13 s p50 under load (date detection parsed every text value; now 0.57 s)
 - ◐ `Caddyfile`, `docker-compose.prod.yml`, `scripts/backup.sh`. Local rehearsal with `*.localhost` names: the four sites answer over HTTPS, HTTP redirects (308), 8000/8501/8100/9000/9001 refused, MLflow and Prefect on loopback only, the audit row records the client IP (not Caddy's, not a spoofed `X-Forwarded-For`), deploy → `curl.exe` predict from PowerShell → 401 on a wrong key → drift → report downloaded through the files site. Backup ran and its app DB dump restored with matching counts. Found and fixed: the Caddyfile did not parse; the public URLs stayed on dev values. ☐ cloud VM, DNS and Let's Encrypt, ☐ `nmap` from outside
-- ☐ README screenshots/GIF, architecture image; final CHANGELOG
-- ☐ Viva kit: WALKTHROUGH Part A script, slides, backup video, rehearse "add CatBoost" and "add quantile scaling" live
+- ◐ README: four screenshots (`scripts/screenshots.py`, Edge via Playwright), Mermaid architecture diagram, benchmark and load-test results; CHANGELOG ordered and `release.yml` publishes the whole Unreleased section. ☐ GIF; ☐ rename Unreleased to 1.0.0 when tagging
+- ◐ Viva kit: timed 10-minute script + likely questions (WALKTHROUGH Part A), Marp slides `docs/viva/slides.md`. ☐ backup video, ☐ rehearse "add CatBoost" and "add quantile scaling" live
 - 🔍 Fresh-machine test: clone → compose up → demo in < 15 min
 
 **Done when:** tag **`v1.0.0`**, the public demo URL works, the repo is recruiter-ready.
@@ -368,16 +368,16 @@ pre-commit install; pytest
 | 10 | ☑ | | | | |
 | 11 | ☑ | | | | |
 | 12 | ☑ | | | | |
-| 13 | ☐ | | | | |
-| 14 | ☐ | | | | |
-| 15 | ☐ | | | | |
-| 16 | ☐ | | | | |
-| 17 | ☐ | | | | |
-| 18 | ☐ | | | | |
-| 19 | ☐ | | | | |
-| 20 | ☐ | | | | |
-| 21 | ☐ | | | | |
-| 22 | ☐ | | | | |
-| 23 | ☐ | | | | |
-| 24 | ☐ | | | | |
+| 13 | ☑ | | | | |
+| 14 | ☑ | | | | |
+| 15 | ☑ | | | | |
+| 16 | ☑ | | | | |
+| 17 | ☑ | | | | |
+| 18 | ☑ | | | | |
+| 19 | ☑ | | | | |
+| 20 | ☑ | | | | |
+| 21 | ☑ | | | | |
+| 22 | ☑ | | | | |
+| 23 | ☑ | | | | |
+| 24 | ◐ | | | | |
 | B1 | ☐ | | | | |
