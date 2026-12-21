@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import zipfile
@@ -38,28 +39,33 @@ def raw_frame(n=240, seed=0):
                          "signup": dates.strftime("%Y-%m-%d"), TARGET: y})  # fmt: skip
 
 
-@pytest.fixture(scope="module")
-def base(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("pkg")
+def make_input(tmp, task="binary", metric="roc_auc", keys=("logistic_regression", "random_forest")):
     raw = raw_frame()
+    if task == "regression":
+        raw[TARGET] = raw["income"] * 2 + np.random.default_rng(1).normal(0, 3, len(raw))
     res = clean(raw, TARGET, CleaningOptions())
-    sp = split(res.df, TARGET, "binary", seed=1, cv_folds=3)
+    sp = split(res.df, TARGET, task, seed=1, cv_folds=3)
     Xtr, Xte, ytr, yte = apply_split(res.df, TARGET, sp)
-    plugins = [registry.get(k) for k in ("logistic_regression", "random_forest")]
-    prep = preprocess(Xtr, ytr, res.column_types, "binary", PreprocessingOptions(), {}, plugins,
+    plugins = [registry.get(k) for k in keys]
+    prep = preprocess(Xtr, ytr, res.column_types, task, PreprocessingOptions(), {}, plugins,
                       cv_folds=3, seed=1)  # fmt: skip
-    runs = [train_algorithm(p, prep.make_pipeline, Xtr, ytr, Xte, yte, "binary", metric="roc_auc",
+    runs = [train_algorithm(p, prep.make_pipeline, Xtr, ytr, Xte, yte, task, metric=metric,
                             cv_folds=3, seed=1, out_dir=tmp / "models") for p in plugins]  # fmt: skip
-    ev = evaluate(runs, ytr, yte, "binary", "roc_auc")
+    ev = evaluate(runs, ytr, yte, task, metric)
     inp = PackageInput(
         job_id="t1", config={"seed": 1, "target": TARGET}, output=OutputOptions(),
-        task_type="binary", target=TARGET, metric="roc_auc", cleaning=CleaningOptions().model_dump(),
+        task_type=task, target=TARGET, metric=metric, cleaning=CleaningOptions().model_dump(),
         column_types=res.column_types, audit=res.audit, plan=prep.plan.to_dict(), evaluation=ev,
         results=runs, X_train=Xtr, raw_sample=raw.drop(columns=[TARGET]).head(5),
         cleaned_df=res.df,
         split_info=save_split(sp, tmp),
     )  # fmt: skip
     return inp, raw, res
+
+
+@pytest.fixture(scope="module")
+def base(tmp_path_factory):
+    return make_input(tmp_path_factory.mktemp("pkg"))
 
 
 def names(z):
@@ -70,7 +76,7 @@ def test_default_export_has_the_documented_layout_and_a_matching_sha256(base, tm
     inp, _, _ = base
     r = build_package(inp, tmp_path)
     got = names(r.zip_path)
-    for want in ("README.txt", "config.yaml", "model/best_pipeline.joblib",
+    for want in ("README.txt", "config.yaml", "notebook.ipynb", "model/best_pipeline.joblib",
                  "model/feature_schema.json", "model/metrics.json", "inference/predict.py",
                  "inference/app.py", "inference/requirements.txt", "inference/Dockerfile",
                  "reports/cleaning_audit_log.json", "reports/resolved_plan.json",
@@ -85,7 +91,7 @@ def test_default_export_has_the_documented_layout_and_a_matching_sha256(base, tm
 @pytest.mark.parametrize(
     ("opts", "present", "absent"),
     [
-        (dict(include_cleaned_data=False), [], ["data/cleaned_dataset.csv", "data/split_info.json"]),
+        (dict(include_cleaned_data=False), [], ["data/cleaned_dataset.csv", "data/split_info.json", "notebook.ipynb"]),
         (dict(models="all"), ["model/all/logistic_regression.joblib", "model/all/random_forest.joblib"], []),
         (dict(report_formats=["html"]), ["reports/final_report.html"], ["reports/final_report.pdf"]),
         (dict(include_eda_report=False), [], ["reports/eda_report.html"]),
@@ -115,7 +121,6 @@ def extract_and_predict(zip_path, rows, tmp_path):
     zipfile.ZipFile(zip_path).extractall(z)
     rows.to_csv(tmp_path / "in.csv", index=False)
     env = {"AUTOML_SELFTEST": "1", "PYTHONUTF8": "1", "PATH": ""}
-    import os
 
     run = subprocess.run([sys.executable, "-s", str(z / "inference" / "predict.py"),
                           "--input", str(tmp_path / "in.csv"), "--output", str(tmp_path / "out.csv")],
@@ -136,6 +141,31 @@ def test_predict_py_on_raw_rows_matches_the_in_process_pipeline(base, tmp_path):
     classes = json.loads(zipfile.ZipFile(r.zip_path).read("model/feature_schema.json"))["classes"]
     np.testing.assert_allclose(out[[f"proba_{c}" for c in classes]].to_numpy(), expected, atol=1e-9)
     assert set(out["prediction"]) <= set(classes)
+
+
+@pytest.mark.parametrize("task", ["binary", "regression"])
+def test_every_notebook_cell_runs_and_repeats_the_reported_score(base, tmp_path, task):
+    metric = "accuracy" if task == "binary" else "rmse"
+    inp = base[0] if task == "binary" else make_input(tmp_path, task, metric, ("ridge",))[0]
+    z = tmp_path / "x"
+    zipfile.ZipFile(build_package(inp, tmp_path).zip_path).extractall(z)
+    nb = json.loads((z / "notebook.ipynb").read_text(encoding="utf-8"))
+    code = [  # Jupyter is not a dependency: stand in for the two names the notebook imports
+        "import sys, types",
+        "sys.modules['IPython'] = types.ModuleType('IPython')",
+        "ip = sys.modules['IPython.display'] = types.ModuleType('IPython.display')",
+        "ip.Image, ip.display = dict, print",
+        *("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"),
+        f"print('SCORES', *results.loc['{metric}'])",
+    ]
+    run = subprocess.run(
+        [sys.executable, "-c", "\n".join(code)], cwd=z, capture_output=True, text=True
+    )
+    assert run.returncode == 0, run.stderr
+    saved, retrained = map(float, run.stdout.split("SCORES")[1].split())
+    best = next(r for r in inp.results if r.algorithm == inp.evaluation.best)
+    assert saved == pytest.approx(best.test_metrics[metric])
+    assert retrained == pytest.approx(saved, rel=0.05)
 
 
 def test_missing_columns_become_nan_with_a_warning_and_extras_are_ignored(base, tmp_path):

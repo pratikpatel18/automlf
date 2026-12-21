@@ -158,6 +158,8 @@ The exported artifact is one `Pipeline(preprocessing → model)`, so inference a
 automl_run_<job_id>.zip
 ├── README.txt                     # contents, usage, trust warning for joblib files
 ├── config.yaml                    # full JobConfig, resolved plan summary, seed, library versions
+├── notebook.ipynb                 # walk-through: data, leaderboard, scores, plots, retrain, predict (with data/)
+├── notebook.ipynb                 # the run as a notebook; only if output.include_cleaned_data = true
 ├── data/                          # only if output.include_cleaned_data = true
 │   ├── cleaned_dataset.csv        # formula-injection escaped
 │   └── split_info.json

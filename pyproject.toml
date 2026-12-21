@@ -31,6 +31,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Security", "fastapi.File",
 
 [tool.ruff.lint.per-file-ignores]
 "src/automl_forge/common/config.py" = ["S105"]  # placeholder defaults; prod validator rejects them
+"src/automl_forge/core/templates/notebook.ipynb" = ["E402", "F401"]  # shipped into the export ZIP
 "tests/**" = ["S101", "S105", "S106", "S603", "S607", "E501"]
 "src/automl_forge/core/processing/steps/*" = ["E501"]  # option tables are data
 

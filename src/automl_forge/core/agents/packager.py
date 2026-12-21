@@ -34,6 +34,7 @@ from automl_forge.core.schemas import OutputOptions
 log = structlog.get_logger()
 PKG_ROOT = Path(automl_forge.__file__).resolve().parent
 TEMPLATES = PKG_ROOT / "core" / "templates" / "inference"
+NOTEBOOK = PKG_ROOT / "core" / "templates" / "notebook.ipynb"  # generic: reads this ZIP's files
 VENDOR_ALWAYS = ["automl_forge.core.transformers.datetime_features"]  # predict.py imports it
 DIST = {"sklearn": "scikit-learn", "imblearn": "imbalanced-learn"}
 ALWAYS_PINNED = ("pandas", "numpy", "scikit-learn", "scipy", "joblib")
@@ -209,6 +210,7 @@ def _config_yaml(p: PackageInput, requirements: str) -> str:
 README = """AutoML Forge export: {job_id}
 {rule}
 
+notebook.ipynb               the run as a Jupyter notebook (only if the cleaned data is included)
 model/best_pipeline.joblib   the trained model: preprocessing + {best}, one object
 model/feature_schema.json    input columns, types and allowed categories
 model/metrics.json           scores (CV and the held-out test split)
@@ -288,6 +290,7 @@ def _stage(p: PackageInput, stage: Path) -> list[Path]:
         (stage / "data").mkdir()
         write_csv_safe(p.cleaned_df, stage / "data" / "cleaned_dataset.csv")
         _copy(p.split_info, stage / "data" / "split_info.json")
+        _copy(NOTEBOOK, stage / "notebook.ipynb")  # reads data/
 
     for name in ("predict.py", "app.py", "Dockerfile"):
         _copy(TEMPLATES / name, stage / "inference" / name)

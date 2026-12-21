@@ -11,6 +11,8 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 ## [Unreleased]
 
 ### Added
+- Export ZIP: `notebook.ipynb`, a fixed template that reads the ZIP's own files: data, cleaning log, leaderboard, test scores, plots, the trained pipeline, retraining it on the same split, and predicting new rows; works for any dataset and task. Left out when `output.include_cleaned_data` is off.
+
 - Phase 24 (part 4) — Container hardening and fixes. S-INF-3: all services `no-new-privileges`, capabilities dropped, read-only root for `api`/`ui`/`serve`/`mlflow` (memory-backed `/tmp` and home). S-INF-4: every image pinned by digest (Dependabot covers Dockerfiles and compose), `setuptools`/`wheel` upgraded in each image, trivy passes on all five images with a commented `.trivyignore`; CI now scans `serve` and `mlflow` too. S-INF-5: `backup.sh` can write a gpg-encrypted archive for off-VM copies. Fixed: a Prefect import failure in `POST /jobs` left the job stuck as `queued` (found when the home folder was read-only); `.env.example`'s demo password failed the 10-character policy, so the README demo login never worked (found by the fresh-clone test). Cloud is prepared, not deployed.
 
 - Phase 24 (part 3) — Release material: README screenshots (`scripts/screenshots.py`), architecture diagram, benchmark and load-test results, timed viva script and Marp slides (`docs/viva/slides.md`); CHANGELOG ordered newest first; `release.yml` publishes the whole Unreleased section. The `ui` image was rebuilt (the running one predated the Deployments and Admin pages).
