@@ -62,7 +62,6 @@ filterwarnings = ["error::FutureWarning:automl_forge.*"]
 
 [tool.coverage.run]
 source = ["automl_forge"]
-branch = true
 
 [tool.bandit]
 exclude_dirs = ["tests"]

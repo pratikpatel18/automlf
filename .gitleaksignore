@@ -1,0 +1,2 @@
+# Fake deployment key prefix in a UI test fixture, not a secret (checked 2026-12-21).
+5409c4cd1624970c55d4c5f48d7665524699963e:tests/unit/ui/conftest.py:generic-api-key:102
