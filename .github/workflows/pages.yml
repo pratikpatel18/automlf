@@ -6,20 +6,30 @@ on:
   workflow_dispatch: # publish again by hand from the Actions tab
 permissions:
   contents: read
-  pages: write
-  id-token: write # deploy-pages proves to GitHub Pages which workflow is publishing
 concurrency: pages
 jobs:
-  deploy:
+  upload:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
+  # A separate job, so "Re-run failed jobs" does not upload a second copy, which deploy-pages refuses.
+  deploy:
+    needs: upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write # deploy-pages proves to GitHub Pages which workflow is publishing
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # shortcut: fixed wait, GitHub can list a new upload up to a minute late; drop once
+      # https://github.com/actions/deploy-pages/issues/451 is fixed.
+      - run: sleep 60
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
