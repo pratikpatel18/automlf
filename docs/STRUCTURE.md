@@ -211,7 +211,7 @@ automlf/
 │   └── BENCHMARKS.md              # generated in Phase 24
 │
 └── .github/
-    ├── workflows/ci.yml  integration.yml  security.yml  release.yml
+    ├── workflows/ci.yml  integration.yml  security.yml  release.yml  pages.yml
     ├── dependabot.yml
     ├── ISSUE_TEMPLATE/
     └── pull_request_template.md   # Definition of Done checklist (TESTING.md §7)

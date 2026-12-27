@@ -285,6 +285,7 @@ Keep 7 daily and 4 weekly backups. Copy them off the VM, encrypted (S-INF-5).
 | `integration.yml` | PRs to `main` | compose test stack, migrations up/down/up, integration + E2E | Phase 2 (E2E from 21) |
 | `security.yml` | PRs + weekly | bandit, pip-audit, gitleaks, trivy | Phase 22 |
 | `release.yml` | tag `v*` | build/push images to `ghcr.io/pratikpatel18/automlf-<service>:<tag>`, GitHub release from CHANGELOG | Phase 24 |
+| `pages.yml` | changes to `site/` on `main`, or by hand | publish the landing page to https://pratikpatel18.github.io/automlf/ (needs Settings → Pages → Source: GitHub Actions) | Phase 24 |
 
 Deploy on release: SSH action → `git pull && docker compose pull && docker compose up -d && docker compose exec api alembic upgrade head`.
 
