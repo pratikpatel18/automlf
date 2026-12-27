@@ -9,24 +9,15 @@ def _simple(strategy: str, **kw):  # type: ignore[no-untyped-def]
     return lambda params, seed: SimpleImputer(strategy=strategy, keep_empty_features=True, **kw)
 
 
-for value, label, build in [
-    ("mean", "Mean", _simple("mean")),
-    ("median", "Median", _simple("median")),
-    ("most_frequent", "Most frequent", _simple("most_frequent")),
-    ("constant_zero", "Constant 0", _simple("constant", fill_value=0)),
-    ("knn", "KNN (k=5)", lambda p, s: KNNImputer(n_neighbors=5, keep_empty_features=True)),
-]:
-    register(
-        ProcessingOption(
-            "numeric_imputation",
-            value,
-            label,
-            f"Fill missing numbers: {label}",
-            NUM,
-            ALL_TASKS,
-            build,
-        )
-    )
+for value, label, about, build in [
+    ("mean", "Mean", "The average of the column", _simple("mean")),
+    ("median", "Median", "The middle value; outliers do not move it", _simple("median")),
+    ("most_frequent", "Most frequent", "The commonest value", _simple("most_frequent")),
+    ("constant_zero", "Constant 0", "Always 0", _simple("constant", fill_value=0)),
+    ("knn", "KNN (k=5)", "The average of the 5 most similar rows; slower",
+     lambda p, s: KNNImputer(n_neighbors=5, keep_empty_features=True)),
+]:  # fmt: skip
+    register(ProcessingOption("numeric_imputation", value, label, about, NUM, ALL_TASKS, build))
 
 register(
     ProcessingOption(

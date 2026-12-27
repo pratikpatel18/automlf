@@ -295,7 +295,7 @@ def _outliers(
             out[name] = Decision(
                 "iqr_cap",
                 "auto",
-                f"{share:.1%} outliers > {AUTO_OUTLIER_SHARE:.0%}, {plugin.key} is scale-sensitive",
+                f"{share:.1%} outliers > {AUTO_OUTLIER_SHARE:.0%}, and the model needs scaling",
             )
         else:
             why = (

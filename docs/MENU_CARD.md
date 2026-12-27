@@ -14,9 +14,8 @@ The **Menu Card** is where the user chooses how a dataset is processed and model
 
 ```
  ┌───────────────── Menu Card wizard (UI page "New Job") ─────────────────┐
- │ 1 Dataset & target → 2 Preset → 3 Cleaning → 4 Preprocessing            │
- │ → 5 Column overrides → 6 Algorithms → 7 Tuning & evaluation             │
- │ → 8 EDA, explainability & output → 9 Review plan → ▶ Run                │
+ │ 1 Data → 2 Preset → 3 Cleaning → 4 Preprocessing → 5 Columns            │
+ │ → 6 Models → 7 Tuning → 8 Output → 9 Review & run (check, then Run)     │
  └─────────────────────────────────────────────────────────────────────────┘
         ▲ GET /options/menu         ▲ POST /jobs/plan          ▲ POST /jobs
         │ (choices, defaults,       │ (dry run: what will      │ (validated JobConfig
@@ -25,7 +24,7 @@ The **Menu Card** is where the user chooses how a dataset is processed and model
 
 - The UI **does not hard-code any option**. It renders whatever `GET /api/v1/options/menu` returns. That response is built from three server-side registries: the algorithm registry, the metric registry and the processing-option registry (ARCHITECTURE.md §8–§9).
 - Every option has an **`auto`** choice (or a safe default), so a user can click **Run** right after choosing the target.
-- **Review plan** calls `POST /jobs/plan`. It shows, column by column, what will happen and *why*, before any compute is spent.
+- **Review & run** calls `POST /jobs/plan`. It shows, column by column, what will happen and *why*, before any compute is spent.
 
 ## 2. Resolution rule — who decides
 
@@ -57,7 +56,7 @@ Plan preview vs real run (ADR-020):
 | `custom` | user edits any field | | | | | |
 | saved preset | a user's own saved Menu Card (`menu_presets` table) | | | | | |
 
-Choosing a preset fills the form. Editing any field switches the label to `custom`.
+Choosing a preset fills the form. Every option you change afterwards gets a "You" mark, and step 9 lists the changes.
 
 ## 4. Section A — Dataset & target (`target`, `task_type`, `data.*`)
 
@@ -299,6 +298,7 @@ The minimal valid request is `{ "dataset_id": "...", "target": "Churn" }`. Every
 {
   "task_type_detected": "binary",
   "presets": ["quick", "balanced", "thorough"],
+  "preset_algorithms": { "quick": ["logistic_regression", "random_forest", "lightgbm"], "balanced": ["..."], "thorough": ["..."] },
   "saved_presets": [{ "id": "b1...", "name": "My churn setup" }],
   "columns": [
     { "name": "TotalCharges", "detected_type": "numeric", "missing_pct": 0.16, "skew": 0.96, "n_unique": 6530 },
@@ -310,20 +310,20 @@ The minimal valid request is `{ "dataset_id": "...", "target": "Churn" }`. Every
       "title": "Preprocessing",
       "fields": [
         {
-          "key": "numeric_imputation",
+          "key": "preprocessing.numeric_imputation",
           "label": "Fill missing numbers with",
           "type": "select",
           "default": "auto",
           "recommended": "auto",
           "choices": [
             { "value": "auto", "label": "Auto (recommended)", "help": "Median if skewed (|skew| > 1), otherwise mean" },
-            { "value": "median", "label": "Median", "help": "Robust to outliers" },
+            { "value": "median", "label": "Median", "help": "The middle value; outliers do not move it" },
             { "value": "knn", "label": "KNN imputer", "help": "Uses similar rows; slower", "disabled": false }
           ]
         },
         {
-          "key": "target_transform",
-          "label": "Transform target",
+          "key": "preprocessing.target_transform",
+          "label": "Transform the target",
           "type": "select",
           "default": "none",
           "choices": [{ "value": "log1p", "label": "log(1+y)", "disabled": true, "disabled_reason": "Only for regression" }]
@@ -344,14 +344,13 @@ The minimal valid request is `{ "dataset_id": "...", "target": "Churn" }`. Every
       "steps": [{ "action": "drop_column", "decided_by": "auto", "reason": "ID-like: unique for every row" }] },
     { "name": "TotalCharges", "final_type": "numeric",
       "steps": [
-        { "action": "set_type", "decided_by": "user", "reason": "Column override: numeric" },
-        { "action": "impute", "decided_by": "user", "reason": "Column override: median" },
-        { "action": "scale", "decided_by": "auto", "reason": "StandardScaler for logistic_regression only" }
+        { "action": "set_type", "decided_by": "user", "reason": "Column override: numeric", "detail": "numeric" },
+        { "action": "impute", "decided_by": "user", "reason": "Column override: median", "detail": "median" }
       ] }
   ],
   "pipelines": {
-    "logistic_regression": ["impute", "standard_scaler", "onehot", "class_weight=none", "LogisticRegression"],
-    "lightgbm": ["impute", "onehot", "LGBMClassifier"]
+    "logistic_regression": ["scaling=standard", "imbalance=none", "feature_selection=none", "pca=off", "logistic_regression"],
+    "lightgbm": ["scaling=none", "imbalance=none", "feature_selection=none", "pca=off", "lightgbm"]
   },
   "warnings": [],
   "errors": []

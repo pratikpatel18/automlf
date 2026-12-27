@@ -4,11 +4,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from streamlit.testing.v1 import AppTest
-from tests.unit.ui.conftest import LEADERBOARD, PLAN
+from tests.unit.ui.conftest import LEADERBOARD, PLAN, html
 
 from automl_forge.ui.api_client import ApiError
 from automl_forge.ui.components import leaderboard, plan_view, stage_tracker
-from automl_forge.ui.format import duration_text, expired
+from automl_forge.ui.format import ago, duration_text, expired, score_text
 
 UI = "src/automl_forge/ui/pages"
 
@@ -29,38 +29,79 @@ def has_button(at, label):
     return any(b.label == label for b in at.button)
 
 
+def keys(at):
+    return {b.key for b in at.button}
+
+
 # --- pure helpers ---------------------------------------------------------------------------------
 def test_stage_tracker_progress_and_rows(fake):
     st = fake.job_status("job-run")
     assert stage_tracker.fraction(st) == pytest.approx(1 / 3)  # only `load` is done
+    assert stage_tracker.step_text(st) == "Step 2 of 3: train and tune the models"
     rows = stage_tracker.stage_rows(st)
-    assert rows[1]["note"] == "50% 1/2 done" and rows[0]["time (s)"] == "0.4"
-    assert stage_tracker.model_rows(st)[0]["score"] == 0.84  # best so far while running
+    assert "0 of 1 models done" in rows[1][0] and rows[0][2] == "0.4 s"
+    assert stage_tracker.model_rows(st)[0][-1] == "0.8400"  # best so far while running
     done = stage_tracker.model_rows(fake.job_status("job-done"))[0]
-    assert done["score"] == 0.85  # the cv mean once finished
+    assert done[-1] == "0.8500"  # the cv mean once finished
 
 
 def test_leaderboard_frame_ranks_models_then_a_baseline_row():
-    df = leaderboard.frame(LEADERBOARD)
-    assert list(df["algorithm"]) == ["lightgbm", "logistic_regression", "baseline (no model)"]
-    assert list(df["rank"]) == ["1", "2", ""]
-    assert df["test"].tolist() == [0.86, 0.84, 0.5] and "f1" in df.columns
-    assert "roc_auc" not in df.columns  # the ranking metric is the `test` column, not repeated
+    df = leaderboard.frame(LEADERBOARD, {"lightgbm": "LightGBM", "roc_auc": "ROC AUC", "f1": "F1"})
+    assert list(df["Model"]) == ["LightGBM", "logistic_regression", "Baseline (no model)"]
+    assert list(df["Rank"]) == ["1", "2", ""]  # a key without a display name stays as it is
+    assert df["Test ROC AUC"].tolist() == [0.86, 0.84, 0.5] and "F1" in df.columns
+    assert "ROC AUC" not in df.columns  # the ranking metric is the Test column, not repeated
 
 
-def test_resolved_plan_rows_show_value_who_and_why():
-    rows = plan_view.resolved_rows(PLAN)
-    assert rows[0]["imputation"] == "median (auto): skewed" and rows[0]["encoding"] == "-"
-    steps = plan_view.pipeline_rows(PLAN["pipelines"]["lightgbm"])
-    assert [r["step"] for r in steps] == ["scaling", "outliers: tenure"]  # one row per column
+def test_the_finished_plan_lists_only_steps_that_did_something():
+    tenure = PLAN["columns"]["tenure"]
+    assert plan_view.column_steps(tenure) == []  # no blanks, so nothing was filled
+    [step] = plan_view.column_steps({**tenure, "missing_pct": 2.0})
+    assert plan_view.describe(step) == "Fill blanks with the median" and step["reason"] == "skewed"
+    model = PLAN["pipelines"]["lightgbm"]
+    assert [plan_view.describe(s) for s in plan_view.model_steps(model)] == [
+        "No scaling",
+        "No rebalancing",
+    ]
+    capped = {c: {"value": "iqr_cap", "by": "auto", "reason": "outliers"} for c in ("a", "b")}
+    steps = plan_view.model_steps({**model, "outliers": capped})
+    assert steps[1]["reason"] == "In a, b"  # one line for both columns
 
 
-def test_duration_and_link_expiry():
-    assert (
-        duration_text(581) == "9 min 41 s"
-        and duration_text(8.4) == "8 s"
-        and duration_text(None) == "-"
+def test_a_step_logged_once_per_model_is_one_line_and_the_persons_columns_come_first():
+    cap = {"action": "cap_outliers", "detail": "iqr_cap", "decided_by": "auto", "reason": "7%"}
+    assert len(plan_view.merged([cap, dict(cap)])) == 1
+    mine = {"action": "drop_column", "decided_by": "user", "reason": "Column override: exclude"}
+    page = plan_view.columns_sheet(
+        [("a", "numeric", [cap]), ("b", "dropped", [mine])], "The plan", "", "What will happen"
     )
+    assert page.index(">b<") < page.index(">a<") and "Leave it out" in page
+    assert "You decided 1 of 2 columns." in page
+
+
+def test_the_log_marks_where_the_test_rows_leave_and_names_the_model():
+    log = [
+        {"stage": "split", "action": "split", "column": None, "decided_by": "system",
+         "reason": "80 / 20", "params": {}},
+        {"stage": "preprocess", "action": "cap_outliers", "column": "fare", "decided_by": "auto",
+         "reason": "svm needs it", "params": {"algorithm": "svm", "strategy": "iqr_cap"}},
+    ]  # fmt: skip
+    rows = plan_view.log_rows(log, lambda key: {"svm": "Support Vector Machine"}[key])
+    assert rows.count('class="cut"') == 1 and rows.index("80 / 20") < rows.index('class="cut"')
+    assert "Cap outliers by IQR for Support Vector Machine" in rows and "svm" not in rows
+
+
+def test_duration_score_age_and_link_expiry():
+    assert duration_text(581) == "9 min 41 s" and duration_text(None) == "-"
+    assert duration_text(8.4) == "8.4 s" and duration_text(42) == "42 s"
+    assert score_text(0.85194) == "0.8519" and score_text(-28999.5) == "-29,000"
+    assert score_text(0.0) == "0.0000" and score_text(None) == "-"
+    now = datetime.now(UTC)
+    assert ago(now.isoformat()) == "just now"
+    assert ago((now - timedelta(minutes=5, seconds=9)).isoformat()) == "5 min ago"
+    assert ago((now - timedelta(hours=26)).isoformat()) == "26 h ago"
+    assert ago((now - timedelta(days=5, hours=1)).isoformat()) == "5 days ago"
+    assert ago("2026-01-02T10:00:00+00:00") == "02 Jan 2026"
     soon = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
     gone = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
     assert not expired(soon) and expired(gone)
@@ -70,31 +111,51 @@ def test_duration_and_link_expiry():
 def test_jobs_page_lists_jobs_and_filters_by_status(fake):
     at = page("3_Jobs.py", fake)
     assert not at.exception, at.exception
-    assert len(at.dataframe[0].value) == 3
+    assert html(at).count('class="job"') == 3
     at.selectbox[0].select("failed").run()
-    assert list(at.dataframe[0].value["name"]) == ["Broken one"]
+    assert html(at).count('class="job"') == 1 and "Broken one" in html(at)
+
+
+def test_a_long_history_starts_with_the_latest_jobs(fake):
+    fake.jobs = [{**fake.jobs[0], "id": f"job-{i}"} for i in range(13)]
+    at = page("3_Jobs.py", fake)
+    assert html(at).count('class="job"') == 10
+    button(at, "Show 3 more").click().run()
+    assert html(at).count('class="job"') == 13
 
 
 def test_rerun_calls_the_api_and_selects_the_new_job(fake):
-    at = page("3_Jobs.py", fake, job_id="job-done")
-    button(at, "Rerun with the same choices").click().run()
+    at = page("3_Jobs.py", fake)
+    at.button(key="quiet:rerun:job-done").click().run()
     assert ("rerun", "job-done") in fake.calls and at.session_state["job_id"] == "job-new"
 
 
-def test_delete_needs_the_checkbox_and_is_blocked_while_active(fake):
-    at = page("3_Jobs.py", fake, job_id="job-done")
-    assert not has_button(at, "Delete job")  # hidden until confirmed
-    at.checkbox(key="del:job-done").check().run()
-    button(at, "Delete job").click().run()
+def test_delete_asks_first_and_is_not_offered_while_active(fake):
+    at = page("3_Jobs.py", fake)
+    at.button(key="quiet:delete:job-done").click().run()
+    assert not any(c[0] == "delete" for c in fake.calls)  # only the question so far
+    assert has_button(at, "Keep it")
+    at.button(key="danger").click().run()
     assert ("delete", "job-done") in fake.calls
-    running = page("3_Jobs.py", fake, job_id="job-run")
-    assert any("Cancel the job before deleting" in i.value for i in running.info)
-    assert has_button(running, "Cancel job") and not has_button(running, "Delete job")
+    assert "quiet:delete:job-run" not in keys(at) and "quiet:cancel:job-run" in keys(at)
 
 
-def test_results_button_only_for_finished_jobs(fake):
-    assert has_button(page("3_Jobs.py", fake, job_id="job-done"), "Open results")
-    assert not has_button(page("3_Jobs.py", fake, job_id="job-run"), "Open results")
+def test_a_failed_delete_shows_the_reason(fake):
+    def refuse(job_id):
+        raise ApiError(409, "Cancel the job first")
+
+    fake.delete_job = refuse
+    at = page("3_Jobs.py", fake)
+    at.button(key="quiet:delete:job-done").click().run()
+    at.button(key="danger").click().run()
+    assert at.error[0].value == "Cancel the job first" and not at.exception
+
+
+def test_each_job_opens_where_its_status_belongs(fake):
+    at = page("3_Jobs.py", fake)
+    assert at.button(key="open:job-done").label == "Open results"
+    assert at.button(key="open:job-run").label == "Open progress"
+    assert at.button(key="open:job-bad").label == "See what failed"
 
 
 def test_jobs_page_with_no_jobs_says_so(fake):
@@ -106,8 +167,8 @@ def test_jobs_page_with_no_jobs_says_so(fake):
 def test_a_running_job_shows_stages_models_and_cancel(fake):
     at = page("4_Job_Progress.py", fake, job_id="job-run")
     assert not at.exception, at.exception
-    assert at.dataframe[0].value["stage"].tolist() == ["load", "train", "compare"]
-    assert at.dataframe[1].value["algorithm"].tolist() == ["lightgbm"]
+    shown = html(at)
+    assert shown.index("Read the table") < shown.index("Train and tune") < shown.index("LightGBM")
     button(at, "Cancel job").click().run()
     assert ("cancel", "job-run") in fake.calls
 
@@ -140,9 +201,8 @@ def results(fake, section="Overview", **state):
 
 
 def test_only_finished_jobs_can_be_opened_and_with_none_it_says_so(fake):
-    assert [o for o in page("5_Results.py", fake).selectbox[0].options] == [
-        "Churn model (2026-12-19 10:00)"
-    ]
+    [only] = page("5_Results.py", fake).selectbox[0].options
+    assert only.startswith("Churn model")
     fake.jobs = [fake.jobs[1]]
     assert "No finished jobs" in page("5_Results.py", fake).info[0].value
 
@@ -156,13 +216,10 @@ def test_every_section_renders_without_errors(fake, section):
 
 def test_overview_shows_the_headline_numbers_and_each_warning_once(fake):
     at = results(fake)
-    m = {x.label: x.value for x in at.metric}
-    assert (
-        m["Best model"] == "lightgbm"
-        and m["Test roc_auc"] == "0.8600"
-        and m["Took"] == "9 min 41 s"
-    )
-    assert at.metric[1].delta == "+0.3600 vs baseline"
+    m = {x.label: x for x in at.metric}
+    assert at.header[0].value == "LightGBM won"
+    assert m["Test ROC AUC"].value == "0.8600" and m["Took"].value == "9 min 41 s"
+    assert m["Test ROC AUC"].delta == "0.3600 better than no model"
     assert [w.value for w in at.warning] == ["CV 0.85 and test 0.86 differ"]  # internal code hidden
 
 
@@ -176,14 +233,16 @@ def test_sections_fetch_only_what_they_need_and_remember_it(fake):
 
 def test_evaluation_draws_the_models_plots_and_metrics(fake):
     at = results(fake, "Evaluation")
-    assert len(at.get("plotly_chart")) == 2 and at.dataframe[0].value["f1"].iloc[0] == 0.6
+    assert len(at.get("plotly_chart")) == 2
+    assert '<th scope="row">F1</th><td class="n">0.6000</td><td class="n">0.0000</td>' in html(at)
     at.selectbox(key="res_model:job-done").select("logistic_regression").run()
     assert any(c[1] == "evaluation/logistic_regression" for c in fake.calls if c[0] == "result")
 
 
 def test_explainability_defaults_to_the_best_and_explains_a_missing_one(fake):
     at = results(fake, "Explainability")
-    assert len(at.get("plotly_chart")) == 1 and "shap_tree" in at.caption[0].value
+    assert len(at.get("plotly_chart")) == 1
+    assert any("SHAP values for tree models" in m.value for m in at.markdown)
     at.selectbox(key="res_model:job-done").select("logistic_regression").run()
     assert not at.exception and "No explanation for this model" in at.info[0].value
 
@@ -214,9 +273,9 @@ def test_an_expired_link_is_replaced_by_a_hint_and_a_missing_pdf_by_a_message(fa
 def test_admin_page_shows_users_jobs_and_platform_numbers(fake):
     at = page("7_Admin.py", fake)
     assert not at.exception, at.exception
-    assert at.dataframe[0].value["email"].tolist() == ["me@example.com", "bob@example.com"]
+    assert "bob@example.com" in html(at) and "Broken one" in html(at)  # users, everyone's jobs
     assert [m.value for m in at.metric] == ["2", "3", "4.2 MB", "2 min 0 s"]
-    assert len(at.dataframe) == 2  # users + jobs
+    assert len(at.get("plotly_chart")) == 1  # jobs by status
 
 
 def test_admin_can_deactivate_and_promote_a_user(fake):
@@ -231,7 +290,7 @@ def test_admin_can_deactivate_and_promote_a_user(fake):
 def test_a_normal_user_sees_nothing_of_the_admin_page(fake):
     fake.role = "user"
     at = page("7_Admin.py", fake)
-    assert "for administrators" in at.info[0].value and not at.dataframe
+    assert "for administrators" in at.info[0].value and "bob@example.com" not in html(at)
 
 
 # --- Deployments ----------------------------------------------------------------------------------
@@ -245,14 +304,17 @@ def test_deploy_shows_the_key_once_with_a_hint_to_copy_it(fake):
 def test_deployments_page_lists_and_acts(fake):
     at = page("6_Deployments.py", fake)
     assert not at.exception, at.exception
-    assert at.dataframe[0].value["requests"].tolist() == [7]
+    assert "Churn model" in html(at) and '<td class="n">7</td>' in html(at)
     assert "X-API-Key" in at.code[0].value and "dep-1" in at.code[0].value
     button(at, "Pause").click().run()
-    button(at, "Make a new key").click().run()
     assert ("dep_action", "dep-1", "pause") in fake.calls
-    assert at.code[-1].value == "amf_newkey" and "only once" in at.warning[0].value
-    at.checkbox(key="del:dep-1").check().run()
-    button(at, "Delete deployment").click().run()
+    button(at, "Make a new key").click().run()
+    assert ("dep_action", "dep-1", "rotate-key") not in fake.calls  # it breaks callers: asks first
+    at.button(key="danger").click().run()
+    assert at.code[0].value == "amf_newkey" and "only once" in at.success[0].value
+    at.button(key="quiet:delete").click().run()
+    assert ("dep_delete", "dep-1") not in fake.calls
+    at.button(key="danger").click().run()
     assert ("dep_delete", "dep-1") in fake.calls
 
 

@@ -9,6 +9,7 @@ RUN pip install --retries 5 --timeout 30 -r requirements/ui.txt
 # only the dashboard: it talks to the API over HTTP and imports none of the ML code
 COPY src/automl_forge/__init__.py src/automl_forge/__init__.py
 COPY src/automl_forge/ui src/automl_forge/ui
+COPY .streamlit .streamlit
 RUN pip install --no-cache-dir -U "setuptools>=80" "wheel>=0.46.2"  # the base image's copies have known CVEs
 USER app
 EXPOSE 8501

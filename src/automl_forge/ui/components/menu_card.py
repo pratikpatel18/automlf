@@ -11,6 +11,8 @@ from typing import Any
 
 import streamlit as st
 
+from automl_forge.ui.components.markup import esc, who
+
 SKIP_IN_SAVED_PRESET = ("dataset_id", "target", "name", "column_overrides")  # one job / one dataset
 
 
@@ -67,30 +69,49 @@ def preset_config(payload: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in payload.items() if k not in SKIP_IN_SAVED_PRESET}
 
 
+def preset_note(menu: dict[str, Any], preset: str) -> str:
+    """One sentence on what a preset does, from its real values."""
+    start = effective_defaults(menu, preset)
+    n = len(menu.get("preset_algorithms", {}).get(preset) or [])
+    how = "standard settings" if start["tuning.mode"] == "defaults_only" else "each one tuned"
+    return (
+        f"{n or 'All'} models, {how}, {start['evaluation.cv_folds']}-fold cross-validation. "
+        f"Budget: {start['tuning.budget_minutes']} minutes."
+    )
+
+
 def _labels(choices: list[dict[str, Any]]) -> dict[Any, str]:
     return {c["value"]: c["label"] for c in choices}
 
 
-def _widget(
-    f: dict[str, Any], initial: Any, key: str, columns: list[str]
-) -> tuple[Any, dict[str, Any] | None]:
-    """Draws one field. Returns (value, the selected choice for its help text)."""
+def value_text(f: dict[str, Any], value: Any) -> str:
+    """An option's value the way its control shows it."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    labels = _labels(f.get("choices", []))
+    if isinstance(value, list):
+        return ", ".join(labels.get(v, str(v)) or '""' for v in value) or "none"
+    return labels.get(value, "none" if value is None else str(value))
+
+
+def _widget(f: dict[str, Any], initial: Any, key: str, columns: list[str]) -> Any:
+    """Draws one control and returns its value. The row around it shows the label, except for a
+    tick box, which keeps its own so that a click on the words works."""
     label, kind = f["label"], f["type"]
+    hide: Any = "collapsed"
     if kind == "select":
         usable = [c for c in f["choices"] if not c.get("disabled")]
         values = [c["value"] for c in usable]
-        labels = _labels(usable)
         index = values.index(initial) if initial in values else 0
-        value = st.selectbox(label, values, index=index, format_func=labels.get, key=key)
-        return value, next((c for c in f["choices"] if c["value"] == value), None)
+        return st.selectbox(label, values, index=index, format_func=_labels(usable).get, key=key,
+                            label_visibility=hide)  # fmt: skip
     if kind == "multiselect":
         labels = _labels(f["choices"])
         keep = [v for v in (initial or []) if v in labels]
-        return st.multiselect(
-            label, list(labels), default=keep, format_func=labels.get, key=key
-        ), None
+        return st.multiselect(label, list(labels), default=keep, format_func=labels.get, key=key,
+                              label_visibility=hide)  # fmt: skip
     if kind == "bool":
-        return st.checkbox(label, value=bool(initial), key=key), None
+        return st.checkbox(label, value=bool(initial), key=key)
     if kind == "number":
         is_int = initial is None or (isinstance(initial, int) and not isinstance(initial, bool))
         cast = int if is_int else float
@@ -102,34 +123,49 @@ def _widget(
             value=cast(initial) if initial is not None else None,
             step=cast(1) if is_int else 0.05,
             key=key,
-        ), None
+            label_visibility=hide,
+        )
     if kind == "list" and f["key"] == "data.exclude_columns":
-        return st.multiselect(
-            label, columns, default=[c for c in initial or [] if c in columns], key=key
-        ), None
+        keep = [c for c in initial or [] if c in columns]
+        return st.multiselect(label, columns, default=keep, key=key, label_visibility=hide,
+                              placeholder="Choose columns")  # fmt: skip
     if kind == "list":
         shown = ", ".join(initial or [])
-        text = st.text_input(label, value=shown, help="Separate with commas", key=key)
+        text = st.text_input(label, value=shown, key=key, label_visibility=hide)
         if text == shown:
-            return initial, None  # untouched: keep the exact list (a default token may be "")
-        return [t.strip() for t in text.split(",") if t.strip()], None
-    text = st.text_input(label, value=initial or "", key=key)
-    return text or None, None
+            return initial  # untouched: keep the exact list (a default token may be "")
+        return [t.strip() for t in text.split(",") if t.strip()]
+    return st.text_input(label, value=initial or "", key=key, label_visibility=hide) or None
 
 
-def render_field(f: dict[str, Any], initial: Any, key: str, columns: list[str]) -> Any:
-    """One field plus its help: what the chosen option does and what we recommend."""
-    value, choice = _widget(f, initial, key, columns)
-    if choice and choice.get("help"):
-        st.caption(choice["help"])
-    disabled = [c for c in f.get("choices", []) if c.get("disabled")]
-    if disabled:
-        st.caption(
-            "Not available: "
-            + "; ".join(f"{c['label']} ({c.get('disabled_reason')})" for c in disabled)
-        )
-    if f.get("recommendation_reason"):
-        st.caption(f"Suggested: {f['recommended']}. {f['recommendation_reason']}")
+def _notes(f: dict[str, Any], value: Any) -> list[str]:
+    """Under the control: what the chosen value does, its limits, and our suggestion."""
+    if f["type"] == "list" and f["key"] != "data.exclude_columns":
+        return ["Separate them with commas."]
+    if f["type"] == "number" and f.get("max", 2**31) < 2**31:  # nobody reaches the seed's limit
+        return [f"From {f['min']:,} to {f['max']:,}."]
+    choices = f.get("choices", [])
+    notes = [c["help"] for c in choices if c["value"] == value and c.get("help")]
+    off = [f"{c['label']} ({c.get('disabled_reason')})" for c in choices if c.get("disabled")]
+    if off:
+        notes.append(f"Not available: {'; '.join(off)}")
+    if f.get("recommendation_reason") and value != f["recommended"]:
+        notes.append(f"Suggested: {value_text(f, f['recommended'])}. {f['recommendation_reason']}")
+    return notes
+
+
+def render_field(f: dict[str, Any], initial: Any, start: Any, key: str, columns: list[str]) -> Any:
+    """One option as a row: what it is, a pen mark if the person changed it, the control."""
+    about, mark, control = st.columns([6, 1, 5])
+    tick = f["type"] == "bool"
+    with about if tick else control:
+        value = _widget(f, initial, key, columns)
+        if notes := _notes(f, value):
+            st.html("".join(f'<p class="soft">{esc(n)}</p>' for n in notes))
+    name = "" if tick else f"<b>{esc(f['label'])}</b>"
+    about.html(f'<p class="option {"tick" if tick else ""}">{name}{esc(f.get("help", ""))}</p>')
+    if value != start:
+        mark.html(who("user"))
     return value
 
 
@@ -137,17 +173,19 @@ def render_section(
     menu: dict[str, Any],
     section: str,
     initial: dict[str, Any],
+    preset: str,
     key_prefix: str,
-    skip: tuple[str, ...] = (),
     target: str | None = None,
 ) -> dict[str, Any]:
     """Draws every field of a section; returns {field key: current value}."""
     columns = [
         c["name"] for c in menu["columns"] if c["name"] != target
     ]  # the target is not excludable
-    out: dict[str, Any] = {}
-    for f in fields_of(menu, section):
-        if f["key"] in skip:
-            continue
-        out[f["key"]] = render_field(f, initial.get(f["key"]), f"{key_prefix}:{f['key']}", columns)
-    return out
+    start = effective_defaults(menu, preset)
+    with st.container(key=f"options-{section}"):
+        return {
+            f["key"]: render_field(
+                f, initial.get(f["key"]), start[f["key"]], f"{key_prefix}:{f['key']}", columns
+            )
+            for f in fields_of(menu, section)
+        }

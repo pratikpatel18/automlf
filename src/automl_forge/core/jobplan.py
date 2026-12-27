@@ -184,9 +184,10 @@ def _columns(
     for a in [*cleaned.audit, *split_audit, *prep_audit]:
         if a.column is None:
             continue
-        steps.setdefault(a.column, []).append(
-            {"action": a.action, "decided_by": a.decided_by, "reason": a.reason}
-        )
+        step = {"action": a.action, "decided_by": a.decided_by, "reason": a.reason}
+        if detail := a.params.get("strategy") or a.params.get("to"):
+            step["detail"] = str(detail)  # which filler, cap or type
+        steps.setdefault(a.column, []).append(step)
         if a.action == "drop_column":
             dropped.add(a.column)
     names = list(dict.fromkeys([*steps, *cleaned.column_types]))

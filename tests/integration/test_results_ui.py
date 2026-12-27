@@ -17,6 +17,7 @@ from tests.integration.test_jobs_api import (  # noqa: F401  (fixtures)
     real_flow,
 )
 from tests.unit.core.test_packager import raw_frame
+from tests.unit.ui.conftest import html
 
 from automl_forge.api.main import app
 from automl_forge.ui.api_client import ApiClient, ApiError
@@ -66,22 +67,23 @@ def test_jobs_progress_and_all_eight_results_sections_on_a_real_run(client, real
     wait_for(api, jid, lambda s: s["status"] not in ("queued", "running"))
 
     jobs = page("3_Jobs.py", api, job_id=jid)
-    assert not jobs.exception and jobs.dataframe[0].value["status"].tolist() == ["succeeded"]
+    assert not jobs.exception and html(jobs).count('class="status succeeded"') == 1
     prog = page("4_Job_Progress.py", api, job_id=jid)
     assert not prog.exception and "Best score" in prog.success[0].value
-    assert set(prog.dataframe[0].value["status"]) == {"succeeded"}  # all ten stages
+    steps = html(prog).split("</table>")[0]
+    assert steps.count('class="status succeeded"') == 10  # all ten stages
 
     at = page("5_Results.py", api, job_id=jid)
     for section in SECTIONS:
         at.radio(key="res_section").set_value(section).run()
         assert not at.exception, (section, at.exception)
     at.radio(key="res_section").set_value("Overview").run()
-    assert at.metric[0].value in ("logistic_regression", "decision_tree")
-    assert at.metric[1].delta.endswith("vs baseline")
+    assert at.header[0].value in ("Logistic Regression won", "Decision Tree won")
+    assert at.metric[0].delta.endswith("than no model")
     at.radio(key="res_section").set_value("Evaluation").run()
     assert len(at.get("plotly_chart")) >= 3  # roc, pr, confusion matrix, calibration
     at.radio(key="res_section").set_value("Explainability").run()
-    assert len(at.get("plotly_chart")) >= 1 and "shap" in at.caption[0].value
+    assert len(at.get("plotly_chart")) >= 1 and any("SHAP values" in m.value for m in at.markdown)
     at.radio(key="res_section").set_value("EDA").run()
     assert len(at.get("plotly_chart")) >= 1
     at.radio(key="res_section").set_value("Downloads").run()
@@ -140,10 +142,9 @@ def test_house_prices_log1p_and_a_column_override_show_in_the_cleaning_log(clien
     at = page("5_Results.py", api, job_id=jid)
     at.radio(key="res_section").set_value("Cleaning log").run()
     assert not at.exception, at.exception
-    log = at.dataframe[0].value
-    mine = log[(log["column"] == "LotFrontage") & (log["decided_by"] == "user")]
-    assert len(mine) >= 1, log[["column", "action", "decided_by"]].head(20)
+    rows = html(at).split("<tr>")
+    assert any(">LotFrontage<" in r and 'class="you"' in r for r in rows), rows[:20]
     at.radio(key="res_section").set_value("Plan & pipelines").run()
-    assert not at.exception and "regression" in at.markdown[0].value
+    assert not at.exception and "Train on log(1 + target)" in html(at)
     at.radio(key="res_section").set_value("Overview").run()
-    assert at.metric[0].value in ("ridge", "decision_tree") and not at.exception
+    assert at.header[0].value in ("Ridge Regression won", "Decision Tree won") and not at.exception

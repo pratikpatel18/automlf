@@ -89,18 +89,24 @@ def test_saved_presets_drop_what_belongs_to_one_job():
 
 def test_override_table_lists_every_column_but_the_target(menu):
     frame = co.to_frame(menu, "y")
-    assert list(frame["column"]) == ["a", "b"] and frame[list(co.FIELDS)].isna().all().all()
+    assert list(frame["column"]) == ["a", "b"] and (frame[list(co.FIELDS)] == co.AUTO).all().all()
 
 
-def test_only_filled_cells_become_overrides():
+def test_only_chosen_cells_become_overrides_and_labels_turn_back_into_values(menu):
+    labels = co.words(menu)
+    for field, options in labels.items():  # two equal labels would send the wrong value
+        assert len(set(options.values())) == len(options), field
     frame = pd.DataFrame(
         [
-            {"column": "a", "detected": "numeric", "type": None, "imputation": "median", "encoding": None, "outliers": None},
-            {"column": "b", "detected": "categorical", "type": None, "imputation": None, "encoding": None, "outliers": None},
-            {"column": "c", "detected": "categorical", "type": "exclude", "imputation": float("nan"), "encoding": "", "outliers": None},
+            {"column": "a", "type": co.AUTO, "imputation": labels["imputation"]["median"], "encoding": co.AUTO, "outliers": None},
+            {"column": "b", "type": co.AUTO, "imputation": co.AUTO, "encoding": co.AUTO, "outliers": co.AUTO},
+            {"column": "c", "type": "Leave it out", "imputation": float("nan"), "encoding": "", "outliers": None},
         ]
     )  # fmt: skip
-    assert co.to_overrides(frame) == {"a": {"imputation": "median"}, "c": {"type": "exclude"}}
+    assert co.to_overrides(frame, labels) == {
+        "a": {"imputation": "median"},
+        "c": {"type": "exclude"},
+    }
 
 
 def test_warning_text_shows_w_codes_but_hides_internal_ones():

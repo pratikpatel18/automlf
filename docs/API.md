@@ -117,7 +117,7 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 |---|---|---|
 | GET | `/algorithms?task_type=binary` | Algorithm registry entries (MENU_CARD.md §8) |
 | GET | `/metrics?task_type=binary` | Metric registry entries (MENU_CARD.md §10) |
-| GET | `/options/menu?dataset_id=&target=` | Full Menu Card schema: sections, fields, choices, defaults, recommendations, disabled reasons, column table, presets (MENU_CARD.md §15). Without `dataset_id`/`target`, returns the generic schema |
+| GET | `/options/menu?dataset_id=&target=` | Full Menu Card schema: sections, fields, choices, defaults, recommendations, disabled reasons, column table, presets and the models each one tries (MENU_CARD.md §15). Without `dataset_id`/`target`, returns the generic schema |
 | GET | `/presets` | Built-in + my saved presets |
 | GET | `/presets/{id}` | One saved preset |
 | POST | `/presets` | Save `{name, config}` (partial JobConfig, validated) → `201` |

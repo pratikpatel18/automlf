@@ -156,10 +156,14 @@ automlf/
 │   │   └── drift.py               # Evidently reports
 │   │
 │   └── ui/                        # Streamlit
-│       ├── Home.py                # login / register
+│       ├── Home.py                # sign in / create account, then the latest jobs
+│       ├── style.css              # the whole look, in the landing page's language
+│       ├── static/                # the two fonts, served by Streamlit
 │       ├── api_client.py          # typed wrapper, token refresh
-│       ├── session.py             # client in the browser session, error display, login guard
+│       ├── session.py             # page setup, client in the browser session, errors, login guard, dialogs
 │       ├── components/
+│       │   ├── markup.py          # escaped HTML: status, tables, the plan and log sheets
+│       │   ├── job_list.py        # job rows with their buttons (Home, Jobs)
 │       │   ├── menu_card.py       # renders /options/menu schema dynamically
 │       │   ├── column_overrides.py
 │       │   ├── plan_view.py
@@ -188,6 +192,7 @@ automlf/
 │   └── cleanup_storage.py         # deleted datasets/jobs, prediction-log retention
 │
 ├── sample_data/                   # titanic.csv, telco_churn.csv, house_prices.csv
+├── site/                          # landing page: index.html + fonts/ (static, no build step)
 │
 ├── tests/
 │   ├── conftest.py

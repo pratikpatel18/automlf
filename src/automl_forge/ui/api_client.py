@@ -180,6 +180,14 @@ class ApiClient:
         clean = {k: v for k, v in params.items() if v is not None}
         return self._call("GET", f"/jobs/{job_id}/{what}", params=clean)
 
+    def names(self) -> dict[str, str]:
+        """Display names of every algorithm and metric, by key."""
+        return {
+            x["key"]: x["display_name"]
+            for p in ("/algorithms", "/metrics")
+            for x in self._call("GET", p)
+        }
+
     def get_preset(self, preset_id: str) -> dict[str, Any]:
         return self._call("GET", f"/presets/{preset_id}")  # type: ignore[no-any-return]
 

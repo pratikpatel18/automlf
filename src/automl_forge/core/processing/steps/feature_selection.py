@@ -38,10 +38,13 @@ def _model_based(params: dict[str, Any], seed: int) -> SelectFromModel:
     )
 
 
-for value, label, build in [
-    ("none", "None", lambda p, s: None),
-    ("variance", "Variance threshold", lambda p, s: VarianceThreshold(0.01)),
-    ("mutual_info", "Mutual information", _mutual_info),
-    ("model_based", "Model-based (ExtraTrees)", _model_based),
-]:
-    register(ProcessingOption("feature_selection", value, label, label, ("all",), ALL_TASKS, build))
+for value, label, about, build in [
+    ("none", "None", "Use every column", lambda p, s: None),
+    ("variance", "Variance threshold", "Drop columns that hardly change",
+     lambda p, s: VarianceThreshold(0.01)),
+    ("mutual_info", "Mutual information", "Keep the columns that say most about the target",
+     _mutual_info),
+    ("model_based", "Model-based (ExtraTrees)", "Keep the columns a quick forest relies on",
+     _model_based),
+]:  # fmt: skip
+    register(ProcessingOption("feature_selection", value, label, about, ("all",), ALL_TASKS, build))

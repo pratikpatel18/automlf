@@ -43,9 +43,18 @@ PLAN = {
                            "indicator": None, "skew": None, "encoding": None}},
     "pipelines": {"lightgbm": {"algorithm": "lightgbm",
                                "scaling": {"value": "none", "by": "auto", "reason": "trees"},
-                               "outliers": {"tenure": {"value": "none", "by": "auto", "reason": "0% outliers"}}}},
+                               "outliers": {"tenure": {"value": "none", "by": "auto", "reason": "0% outliers"}},
+                               "imbalance": {"value": "none", "by": "auto", "reason": "ratio 1.0"},
+                               "feature_selection": {"value": "none", "by": "auto", "reason": "schema default"},
+                               "pca": {"value": "off", "by": "auto", "reason": "disabled"},
+                               "target_transform": {"value": "none", "by": "auto", "reason": "schema default"}}},
 }  # fmt: skip
 ARTIFACTS = [{"kind": "model", "name": "pipeline.joblib", "size_bytes": 8192, "sha256": "a" * 64}]
+
+
+def html(at):
+    """The page's own HTML (tables, job rows, sheets) as one string."""
+    return "".join(e.proto.body for e in at.get("html"))
 
 
 def job(job_id, name, status, error=None):
@@ -135,6 +144,9 @@ class FakeClient:
     def get_dataset(self, ds):
         return {**self.list_datasets()[0], "schema": self.schema, "profile_summary": self.profile}
 
+    def delete_dataset(self, ds):
+        self._log("delete_dataset", ds)
+
     def preview(self, ds, rows=100):
         return {"columns": list(self.df.columns), "rows": self.df.head(5).values.tolist()}
 
@@ -208,6 +220,10 @@ class FakeClient:
     def admin_stats(self):
         return {"users": 2, "active_users": 1, "datasets": 3, "storage_bytes": 4_200_000,
                 "avg_job_seconds": 120.0, "jobs_by_status": {"succeeded": 2, "failed": 1}}  # fmt: skip
+
+    def names(self):
+        return {"lightgbm": "LightGBM", "logistic_regression": "Logistic Regression",
+                "roc_auc": "ROC AUC", "f1": "F1"}  # fmt: skip
 
     # -- jobs and results -------------------------------------------------------------------
     def list_jobs(self, status=None, limit=50):

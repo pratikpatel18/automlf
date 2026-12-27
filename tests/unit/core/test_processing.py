@@ -317,3 +317,15 @@ def test_preview_and_real_run_give_the_same_plan_for_the_same_statistics():
     res = preprocess(X, y, types, "binary", PreprocessingOptions(), {}, ALL)
     again = resolve_plan(res.stats, PreprocessingOptions(), {}, "binary", ALL)
     assert again.to_dict() == res.plan.to_dict()
+
+
+def test_numeric_category_codes_with_gaps_get_a_missing_level():
+    """Day of week from a date column with gaps: float codes next to a text column."""
+    X = pd.DataFrame({"day": [0.0, 2.0, np.nan, 2.0], "city": ["a", None, "b", "a"]})
+    step = registry.get("categorical_imputation", "constant_missing").build({}, 0)
+    out = step.fit_transform(X)
+    assert out[:, 0].tolist() == ["0", "2", "__missing__", "2"]
+    assert out[:, 1].tolist() == ["a", "__missing__", "b", "a"]
+    assert list(step.get_feature_names_out()) == ["day", "city"]
+    new = pd.DataFrame({"day": [2], "city": ["a"]})  # an int column when nothing is missing
+    assert step.transform(new).tolist() == [["2", "a"]]
