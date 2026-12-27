@@ -3,42 +3,69 @@
 import json
 from typing import Any
 
-import pandas as pd
 import streamlit as st
 
 from automl_forge.ui.api_client import ApiError
 from automl_forge.ui.components import column_overrides, plan_view
+from automl_forge.ui.components.markup import table, who
 from automl_forge.ui.components.menu_card import (
     build_payload,
     effective_defaults,
     fields_of,
     flatten,
     preset_config,
-    render_field,
+    preset_note,
     render_section,
+    value_text,
 )
-from automl_forge.ui.session import go, guard, require_login, show_error
+from automl_forge.ui.session import (
+    go,
+    guard,
+    nice,
+    open_page,
+    page,
+    require_login,
+    show_error,
+)
 
-STEPS = [
-    "1 Dataset & target",
-    "2 Preset",
-    "3 Cleaning",
-    "4 Preprocessing",
-    "5 Column overrides",
-    "6 Algorithms",
-    "7 Tuning & evaluation",
-    "8 EDA, explainability & output",
-    "9 Review & run",
+STEPS = [  # tab, heading, what the step is for
+    ("1 Data", "Data and target", "Pick a table, then the column you want to predict."),
+    ("2 Preset", "Start from a preset", "It sets every option. You can change any of them after."),
+    ("3 Cleaning", "Clean the table", "This fixes the table itself, before any model sees it."),
+    (
+        "4 Preprocessing",
+        "Prepare the columns",
+        "Learned from the training rows only, so the final test stays honest.",
+    ),
+    (
+        "5 Columns",
+        "Decide single columns yourself",
+        "Auto decides each column and explains it in the plan. "
+        "What you set here wins over every other step.",
+    ),
+    ("6 Models", "Models to try", "The best one is chosen by cross-validation."),
+    ("7 Tuning", "Tuning and scoring", "How hard to look for good settings, and what good means."),
+    ("8 Output", "Charts, explanations and files", "What you get at the end."),
+    ("9 Review & run", "Review and run", "See what will happen to every column, then start."),
 ]
 
-st.set_page_config(page_title="New Job - AutoML Forge", layout="wide")
+page("New Job")
 c = require_login()
-st.title("New Job")
+st.title("New job")
 ss = st.session_state
 ss.setdefault("nj_epoch", 0)
 ss.setdefault("nj_menu", {})
 ss.setdefault("nj_loaded", {})
-tabs = st.tabs(STEPS)
+datasets = [d for d in guard(c.list_datasets) if d["status"] == "ready"]
+if not datasets:
+    st.info("A job needs a table to learn from. Add one first.")
+    go("Add a table", "pages/1_Datasets.py", "Datasets", type="primary")
+    st.stop()
+tabs = st.tabs([name for name, _, _ in STEPS])
+for tab, (_, title, about) in zip(tabs, STEPS, strict=True):
+    with tab:
+        st.header(title)
+        st.markdown(about)
 
 
 def load_saved(preset_id: str) -> None:
@@ -53,16 +80,28 @@ def load_saved(preset_id: str) -> None:
     ss["nj_epoch"] += 1
 
 
-# --- 1 Dataset & target ---------------------------------------------------------------------------
+def target_text(info: dict[str, Any]) -> str:
+    """What kind of answer the model will give, from the target's own values."""
+    share = info.get("class_balance") or {}
+    if not share:
+        return "The model will predict **a number** (regression)."
+    if len(share) == 2:
+        both = " or ".join(f"**{k}** ({v:.0%} of rows)" for k, v in share.items())
+        return f"The model will predict one of two answers: {both}."
+    top, v = max(share.items(), key=lambda kv: kv[1])
+    return (
+        f"The model will predict one of **{len(share)} answers**. "
+        f"The most common is {top} ({v:.0%} of rows)."
+    )
+
+
+# --- 1 Data ---------------------------------------------------------------------------------------
 with tabs[0]:
-    datasets = [d for d in guard(c.list_datasets) if d["status"] == "ready"]
-    if not datasets:
-        st.info("Upload a dataset on the Datasets page first.")
-        st.stop()
     ids = [d["id"] for d in datasets]
     names = {d["id"]: d["name"] for d in datasets}
     start = ss.get("dataset_id")
-    ds_id = st.selectbox(
+    a, b = st.columns(2, gap="large")
+    ds_id = a.selectbox(
         "Dataset",
         ids,
         index=ids.index(start) if start in ids else 0,
@@ -71,7 +110,7 @@ with tabs[0]:
     )
     ss["dataset_id"] = ds_id
     detail = guard(c.get_dataset, ds_id)
-    target = st.selectbox(
+    target = b.selectbox(
         "What do you want to predict?",
         [col["name"] for col in detail["schema"]],
         index=None,
@@ -82,28 +121,24 @@ with tabs[0]:
     if target:
         if (ds_id, target) not in ss["nj_menu"]:
             try:
-                ss["nj_menu"][(ds_id, target)] = {
-                    "menu": c.menu(ds_id, target),
-                    "info": c.target_suggestion(ds_id, target),
-                }
+                with st.spinner("Reading the column..."):
+                    ss["nj_menu"][(ds_id, target)] = {
+                        "menu": c.menu(ds_id, target),
+                        "info": c.target_suggestion(ds_id, target),
+                    }
             except ApiError as exc:
                 show_error(exc)
         cached = ss["nj_menu"].get((ds_id, target))
         if cached:
             menu, info = cached["menu"], cached["info"]
-            share = info.get("class_balance") or {}
-            bal = ", " + ", ".join(f"{k} {v:.0%}" for k, v in share.items()) if share else ""
-            st.info(f"Task: **{info['task_type']}**{bal}")
+            st.info(target_text(info))
             for w in info.get("warnings", []):
                 st.warning(plan_view.warning_text(w))
 
-if menu is None:
+if menu is None or target is None:  # the menu exists only once a target is chosen
     for t in tabs[1:]:
         with t:
             st.info("Choose a dataset and a target in step 1 first.")
-    st.stop()
-
-if target is None:  # unreachable: menu exists only once a target is chosen
     st.stop()
 if "nj_error" in ss:
     show_error(ss.pop("nj_error"))
@@ -111,80 +146,85 @@ if "nj_error" in ss:
 # --- 2 Preset -------------------------------------------------------------------------------------
 with tabs[1]:
     presets = menu["presets"]
-    notes = {
-        p: ", ".join(f"{k}={v}" for k, v in flatten(menu["preset_values"].get(p, {})).items())
-        or "standard settings"
-        for p in presets
-    }
     ss.setdefault("nj_preset", "balanced" if "balanced" in presets else presets[0])
     preset = st.radio(
-        "Preset", presets, key="nj_preset", captions=[notes[p] for p in presets], horizontal=True
+        "Preset",
+        presets,
+        key="nj_preset",
+        captions=[preset_note(menu, p) for p in presets],
+        format_func=str.capitalize,
+        horizontal=True,
+        label_visibility="collapsed",
     )
     saved = {p["id"]: p["name"] for p in menu["saved_presets"]}
     if saved:
-        pid = st.selectbox(
-            "Or start from one of your saved presets", list(saved), format_func=saved.get
-        )
-        st.button("Load it", on_click=load_saved, args=(pid,))
-    job_name = st.text_input("Job name (optional)", key="nj_name")
+        with st.container(key="bar-preset"):
+            pid = st.selectbox("Or one of your saved presets", list(saved), format_func=saved.get)
+            st.button("Load it", on_click=load_saved, args=(pid,))
 
 task = menu["task_type_detected"]
 prefix = f"nj{ss['nj_epoch']}:{preset}:{task}"  # a new preset or task starts from fresh defaults
-initial = {**effective_defaults(menu, preset), **ss["nj_loaded"]}
+defaults = effective_defaults(menu, preset)
+initial = {**defaults, **ss["nj_loaded"]}
 values: dict[str, Any] = {}
-with tabs[0]:
-    values |= render_section(menu, "dataset", initial, prefix, target=target)
-with tabs[2]:
-    values |= render_section(menu, "cleaning", initial, prefix)
-with tabs[3]:
-    values |= render_section(menu, "preprocessing", initial, prefix)
+for step, section in (
+    (0, "dataset"),
+    (2, "cleaning"),
+    (3, "preprocessing"),
+    (6, "tuning"),
+    (6, "evaluation"),
+    (7, "eda"),
+    (7, "explainability"),
+    (7, "output"),
+):
+    with tabs[step]:
+        values |= render_section(menu, section, initial, preset, prefix, target)
 with tabs[4]:
     overrides = column_overrides.render(menu, target, f"nj_ovr:{ds_id}:{target}")
 with tabs[5]:
     algo = fields_of(menu, "algorithms")[0]
+    labels = {a["value"]: a["label"] for a in algo["choices"]}
     auto = st.checkbox(
-        "Let the preset choose the algorithms (recommended)",
+        "Let the preset choose the models (recommended)",
         value="algorithms" not in ss["nj_loaded"],
         key=f"{prefix}:auto_algos",
     )
+    tried = menu.get("preset_algorithms", {}).get(preset) or []
     if not auto:
-        values["algorithms"] = render_field(
-            algo, ss["nj_loaded"].get("algorithms", algo.get("default")), f"{prefix}:algorithms", []
+        first = [k for k in ss["nj_loaded"].get("algorithms") or tried if k in labels]
+        tried = values["algorithms"] = st.multiselect(
+            "Your models", list(labels), first, format_func=labels.get, key=f"{prefix}:algorithms"
         )
-    st.dataframe(
-        pd.DataFrame(
-            [
-                {
-                    "algorithm": a["label"],
-                    "speed": a.get("speed"),
-                    "interpretability": a.get("interpretability"),
-                    "about": a.get("help"),
-                }
+    mark = who("auto" if auto else "user")
+    st.html(
+        table(
+            ["Model", "In this run", "How it works", "Speed", "Interpretability"],
+            (
+                [
+                    a["label"],
+                    mark if a["value"] in tried else "",
+                    a.get("help", ""),
+                    a.get("speed", ""),
+                    a.get("interpretability", ""),
+                ]
                 for a in algo["choices"]
-            ]
-        ),
-        hide_index=True,
-        use_container_width=True,
+            ),
+            kind="wide",
+        )
     )
-with tabs[6]:
-    values |= render_section(menu, "tuning", initial, prefix)
-    values |= render_section(menu, "evaluation", initial, prefix)
-with tabs[7]:
-    for section in ("eda", "explainability", "output"):
-        st.subheader(section.capitalize())
-        values |= render_section(menu, section, initial, prefix)
 
 # --- 9 Review & run -------------------------------------------------------------------------------
 with tabs[8]:
+    bar = st.container(key="bar-run")
+    job_name = bar.text_input("Job name (optional)", key="nj_name")
     payload = build_payload(
         menu, preset, values, {"dataset_id": ds_id, "target": target}, overrides, job_name or None
     )
     sig = json.dumps(payload, sort_keys=True, default=str)
-    with st.expander("What will be sent"):
-        st.json(payload)
-    if st.button("Check the plan"):
+    if bar.button("Check the plan"):
         try:
-            ss["nj_plan"] = {"sig": sig, "plan": c.plan(payload), "errors": []}
+            with st.spinner("Trying the plan on your data..."):
+                ss["nj_plan"] = {"sig": sig, "plan": c.plan(payload), "errors": []}
         except ApiError as exc:
             if exc.status != 422:
                 show_error(exc)
@@ -196,35 +236,41 @@ with tabs[8]:
             }
     checked: dict[str, Any] = ss.get("nj_plan") or {}
     fresh = checked.get("sig") == sig
-    if checked and not fresh:
-        st.info("You changed something since the last check. Check the plan again before running.")
-    elif not checked:
-        st.caption("Check the plan to see what will happen to each column. Then Run unlocks.")
-    if fresh and checked["errors"]:
-        plan_view.render_errors(checked["errors"])
-    elif fresh:
-        plan_view.render(checked["plan"])
-    if st.button("Run", type="primary", disabled=not (fresh and not checked["errors"])):
+    ready = fresh and not checked["errors"]
+    if bar.button("Run", type="primary", disabled=not ready):
         try:
-            ss["nj_job"] = c.create_job(payload)["id"]
+            job = c.create_job(payload)
+            del ss["nj_plan"]  # a second click must not start the same job twice
+            open_page("pages/4_Job_Progress.py", "Job Progress", job["id"])
         except ApiError as exc:
             show_error(exc)
-    if ss.get("nj_job"):
-        st.success(f"Job {ss['nj_job']} is on its way.")
-        status = guard(c.job_status, ss["nj_job"])
-        st.caption(f"Status: {status['status']}")
-        st.dataframe(pd.DataFrame(status["stages"])[["stage", "status"]], hide_index=True)
-        go(
-            "Open Job Progress",
-            "pages/4_Job_Progress.py",
-            "Job Progress",
-            ss["nj_job"],
-            "nj_to_progress",
+
+    changed = [
+        f"{f['label']}: **{value_text(f, values[f['key']])}**"
+        for f in fields_of(menu)
+        if f["key"] in values and values[f["key"]] != defaults[f["key"]]
+    ]
+    if changed:
+        st.markdown(
+            f"**{preset.capitalize()}** preset, with your changes:\n\n- " + "\n- ".join(changed)
         )
-        st.button("Refresh status")
-    st.divider()
-    pname = st.text_input("Save these choices as a preset", key="nj_pname")
-    if st.button("Save preset", disabled=not pname):
-        guard(c.save_preset, pname, preset_config(payload))
-        ss["nj_menu"].clear()  # the saved-preset list changed
-        st.success(f"Saved preset '{pname}'.")
+    else:
+        st.markdown(f"Every option is set by the **{preset.capitalize()}** preset.")
+    if checked and not fresh:
+        st.info("You changed something since the last check. Check the plan again to unlock Run.")
+    elif not checked:
+        st.info("Check the plan to unlock Run.")
+    elif ready:
+        plan_view.render(checked["plan"], nice, target)
+    else:
+        plan_view.render_errors(checked["errors"])
+
+    with st.expander("Save these choices as a preset"):
+        bar = st.container(key="bar-save")
+        pname = bar.text_input("Preset name", key="nj_pname")
+        if bar.button("Save preset", disabled=not pname):
+            guard(c.save_preset, pname, preset_config(payload))
+            ss["nj_menu"].clear()  # the saved-preset list changed
+            st.success(f"Saved preset '{pname}'.")
+    with st.expander("See the request this sends to the API"):
+        st.json(payload)

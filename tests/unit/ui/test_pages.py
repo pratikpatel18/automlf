@@ -2,7 +2,7 @@
 
 import pytest
 from streamlit.testing.v1 import AppTest
-from tests.unit.ui.conftest import DS
+from tests.unit.ui.conftest import DS, html
 
 from automl_forge.ui.api_client import ApiError
 
@@ -39,24 +39,28 @@ def test_pages_ask_for_login_when_there_is_no_session():
 
 
 def test_login_success_and_failure(fake):
-    class Auth:
-        tokens: dict = {}
-        logged_in = False
+    def login(email, password):
+        if password != "right-password":
+            raise ApiError(401, "Invalid email or password")
+        fake.logged_in = True
 
-        def login(self, email, password):
-            if password != "right-password":
-                raise ApiError(401, "Invalid email or password")
-            self.tokens["access_token"], self.logged_in = "t", True
-
-    c = Auth()
-    at = page("Home.py", c)
+    fake.logged_in, fake.login = False, login
+    at = page("Home.py", fake)
     at.text_input(key="login_email").input("a@b.co")
     at.text_input(key="login_password").input("wrong")
     button(at, "Sign in").click().run()
-    assert at.error[0].value == "Invalid email or password" and not c.logged_in
+    assert at.error[0].value == "Invalid email or password" and not fake.logged_in
     at.text_input(key="login_password").input("right-password")
     button(at, "Sign in").click().run()
-    assert c.logged_in and "Signed in as a@b.co" in at.success[0].value
+    assert not at.exception and at.title[0].value == "Welcome back"
+    assert "me@example.com" in html(at) and "Churn model" in html(at)  # who, and the latest jobs
+
+
+def test_home_without_data_shows_the_first_steps(fake):
+    fake.list_datasets = lambda limit=100: []
+    at = page("Home.py", fake)
+    assert not at.exception and "Add a table" in at.markdown[-1].value
+    assert button(at, "Add a table")
 
 
 # --- Datasets -------------------------------------------------------------------------------------
@@ -66,6 +70,14 @@ def test_datasets_page_shows_preview_schema_and_the_explore_chart(fake):
     assert len(at.dataframe) >= 3  # preview, schema, column table
     assert len(at.get("plotly_chart")) == 1  # the histogram/levels chart for the first column
     assert at.selectbox[-1].label == "Look at a column"
+
+
+def test_deleting_a_dataset_asks_first(fake):
+    at = page("pages/1_Datasets.py", fake)
+    at.button(key="quiet:delete").click().run()
+    assert ("delete_dataset", DS) not in fake.calls
+    at.button(key="danger").click().run()
+    assert ("delete_dataset", DS) in fake.calls and not at.exception
 
 
 # --- New Job: the wizard --------------------------------------------------------------------------
@@ -84,7 +96,9 @@ def test_choosing_a_target_renders_the_menu_from_the_server_schema(fake):
         menu["sections"][1]["fields"] + menu["sections"][2]["fields"]
     ):  # cleaning, preprocessing
         assert any(w.key == P + f["key"] for w in [*at.selectbox, *at.checkbox, *at.number_input, *at.text_input, *at.multiselect]), f["key"]  # fmt: skip
-    assert at.info[0].value == "Task: **binary**, No 50%, Yes 50%"  # readable, not a raw dict
+    assert at.info[0].value == (  # readable, not a raw dict
+        "The model will predict one of two answers: **No** (50% of rows) or **Yes** (50% of rows)."
+    )
     assert at.radio(key="nj_preset").value == "balanced"
     assert at.checkbox(key=P + "auto_algos").value is True  # preset picks algorithms
     assert not any(m.key == P + "algorithms" for m in at.multiselect)
@@ -111,7 +125,20 @@ def test_run_sends_only_what_the_user_changed(fake):
     sent = [c for c in fake.calls if c[0] == "create"][0][1]
     assert sent == {"dataset_id": DS, "target": "churn", "preset": "balanced",
                     "name": "my churn job", "tuning": {"mode": "defaults_only"}}  # fmt: skip
-    assert "job-1" in at.success[0].value and not at.exception
+    assert at.session_state["job_id"] == "job-1" and "nj_plan" not in at.session_state
+    assert "Job Progress" in at.info[-1].value and not at.exception  # opens there in the real app
+
+
+def test_the_plan_and_the_option_rows_mark_what_the_user_decided(fake):
+    at = wizard(fake)
+    assert 'class="you"' not in html(at)
+    at.selectbox(key=P + "tuning.mode").select("defaults_only").run()
+    assert html(at).count('class="you"') == 1  # the pen mark beside the changed option
+    changes = next(m.value for m in at.markdown if "with your changes" in m.value)
+    assert "- Model settings: **Standard settings, no tuning**" in changes
+    button(at, "Check the plan").click().run()
+    assert "Scale numbers" in html(at) and "needs scaling" in html(at)  # what, and why
+    assert "Auto decided all 1 columns." in html(at)
 
 
 def test_picking_a_preset_changes_the_starting_values_and_is_not_overridden(fake):
@@ -151,7 +178,7 @@ def test_a_quota_error_on_run_is_shown_and_no_job_is_claimed(fake):
         ApiError(422, "Too many active jobs", [{"rule": "V-16", "message": "limit 2"}])
     )
     button(at, "Run").click().run()
-    assert any("V-16" in m.value for m in at.markdown) and "nj_job" not in at.session_state
+    assert any("V-16" in m.value for m in at.markdown) and "job_id" not in at.session_state
 
 
 def test_saving_a_preset_stores_the_choices_without_dataset_target_or_name(fake):

@@ -1,20 +1,68 @@
-"""Streamlit glue shared by every page: the API client lives in the browser session."""
+"""Streamlit glue shared by every page: the look, the API client in the browser session, and the
+steps pages repeat (open another page, ask before deleting, show an error)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from automl_forge.ui.api_client import ApiClient, ApiError
+from automl_forge.ui.components.markup import esc
+
+CSS = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
+ICON = (  # the three sheets of the landing page: plan, log, download
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' stroke='#1C2430' stroke-width='2'>"
+    "<path fill='#F9D2DB' d='M9 9h20v20H9z'/><path fill='#FBEC94' d='M6 6h20v20H6z'/>"
+    "<path fill='#fff' d='M3 3h20v20H3z'/></svg>"
+)
+
+
+def style(css: str) -> None:
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
+def page(title: str | None = None) -> None:
+    """First call of every page: tab title, wide layout, the shared style, and the message the
+    last click left behind (see `confirm`)."""
+    st.set_page_config(
+        page_title=f"{title} - AutoML Forge" if title else "AutoML Forge",
+        page_icon=ICON,
+        layout="wide",
+    )
+    here = (title or "Home").replace(" ", "_")
+    style(
+        f"{CSS} [data-testid='stSidebarNavLink'][href$='/{here}']"
+        " { --here: var(--ink); --here-paper: var(--paper); }"
+    )
+    message = st.session_state.pop("flash", None)
+    if isinstance(message, ApiError):
+        show_error(message)
+    elif message:
+        st.toast(message, icon=":material/check:")
 
 
 def client() -> ApiClient:
     if "client" not in st.session_state:
         st.session_state["client"] = ApiClient()
     return st.session_state["client"]  # type: ignore[no-any-return]
+
+
+def names() -> dict[str, str]:
+    """Readable algorithm and metric names (`Logistic Regression`, `ROC AUC`), fetched once."""
+    if "_names" not in st.session_state:
+        try:
+            st.session_state["_names"] = client().names()
+        except ApiError:
+            return {}  # the keys are still correct, only less readable
+    return st.session_state["_names"]  # type: ignore[no-any-return]
+
+
+def nice(key: str) -> str:
+    return names().get(key, key)
 
 
 def show_error(exc: ApiError, signing_in: bool = False) -> None:
@@ -52,25 +100,58 @@ def cached(key: str, fn: Callable[[], Any], missing_ok: bool = False) -> Any:
     return store[key]
 
 
-def go(label: str, page: str, name: str, job_id: str | None = None, key: str | None = None) -> None:
-    """A button that opens another page, optionally remembering which job to show."""
-    if st.button(label, key=key):
-        if job_id:
-            st.session_state["job_id"] = job_id
+def open_page(page: str, name: str, job_id: str | None = None) -> None:
+    """Goes to another page, optionally remembering which job to show there."""
+    if job_id:
+        st.session_state["job_id"] = job_id
+    try:
+        st.switch_page(page)
+    except StreamlitAPIException:  # page not reachable (e.g. run on its own): tell the user
+        st.info(f"Open **{name}** in the sidebar.")
+
+
+def go(label: str, page: str, name: str, job_id: str | None = None, **button: Any) -> None:
+    """A button that opens another page."""
+    if st.button(label, **button):
+        open_page(page, name, job_id)
+
+
+def confirm(title: str, text: str, yes: str, no: str, action: Callable[[], Any], done: str) -> None:
+    """A dialog before something is lost for good. The call is a button callback: the next page
+    run then shows the new state, and `page` shows `done` or the API's error."""
+
+    def run() -> None:
         try:
-            st.switch_page(page)
-        except StreamlitAPIException:  # page not reachable (e.g. run on its own): tell the user
-            st.info(f"Open **{name}** in the sidebar.")
+            action()
+            st.session_state["flash"] = done
+        except ApiError as exc:
+            st.session_state["flash"] = exc
+
+    def ask() -> None:
+        st.write(text)
+        a, b = st.columns(2)  # the safe choice comes first, so it has the keyboard focus
+        stay = a.button(no, use_container_width=True)
+        sure = b.button(yes, key="danger", type="primary", on_click=run, use_container_width=True)
+        if stay or sure:
+            st.rerun()
+
+    st.dialog(title)(ask)()
 
 
 def require_login() -> ApiClient:
     """Every page except Home starts here. Also draws the sidebar user box."""
     c = client()
     if not c.logged_in:
-        st.warning("Please sign in on the Home page first.")
+        st.warning("Please sign in first.")
+        go("Go to sign in", "Home.py", "Home")
         st.stop()
+    if "me" not in st.session_state:
+        st.session_state["me"] = guard(c.me)
+    me = st.session_state["me"]
+    if me["role"] != "admin":  # the API enforces the role; this only keeps the menu honest
+        style("[data-testid='stSidebarNavItems'] li:has([href$='/Admin']) { display: none; }")
     with st.sidebar:
-        st.caption(f"Signed in as {st.session_state.get('email', 'you')}")
+        st.html(f"<p class='soft'>Signed in as<br>{esc(me['email'])}</p>")
         if st.button("Sign out"):
             c.logout()
             st.session_state.clear()

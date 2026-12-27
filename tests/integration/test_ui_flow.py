@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from streamlit.testing.v1 import AppTest
+from tests.unit.ui.conftest import html
 
 from automl_forge.api.main import app
 from automl_forge.db.models import Dataset, Job
@@ -57,17 +58,17 @@ def test_from_upload_to_a_queued_job_through_the_wizard(api, db):
     at.run()
     at.selectbox(key=f"nj_target:{ds}").select("Churn").run()
     assert not at.exception, at.exception
-    assert "binary" in at.info[0].value  # the real target suggestion
+    assert "one of two answers" in at.info[0].value  # the real target suggestion
     p = "nj0:balanced:binary:"
     at.selectbox(key=p + "tuning.mode").select("defaults_only").run()
     at.checkbox(key=p + "auto_algos").uncheck().run()
     at.multiselect(key=p + "algorithms").set_value(["logistic_regression", "lightgbm"]).run()
     button(at, "Check the plan").click().run()
     assert not at.exception, at.exception
-    assert any("logistic_regression" in m.value for m in at.markdown)  # the real plan's pipelines
+    assert "Auto decided all 20 columns." in html(at)  # the real plan
     button(at, "Run").click().run()
-    assert not at.exception and "is on its way" in at.success[0].value
     job = db.scalar(select(Job).where(Job.dataset_id == uuid.UUID(ds)))
+    assert not at.exception and at.session_state["job_id"] == str(job.id)
     assert job.status == "queued" and job.target == "Churn" and job.task_type == "binary"
     assert job.config["algorithms"] == ["logistic_regression", "lightgbm"]
     assert job.config["tuning"]["mode"] == "defaults_only" and job.preset == "balanced"

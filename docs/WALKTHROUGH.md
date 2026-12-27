@@ -42,20 +42,17 @@ Likely questions:
 ### Step 1 · Log in
 Open `http://localhost:8501` and log in or register.
 
-Sidebar:
-- Datasets
-- New Job
-- Jobs
-- Deployments
-- Admin (admins only)
+After signing in, Home shows your latest jobs, each with the button that fits its status.
+
+Sidebar: Home, Datasets, New Job, Jobs, Job Progress, Results, Deployments, and Admin (admins only).
 
 ### Step 2 · Upload
-**Datasets → Upload** → `sample_data/telco_churn.csv` → name "Telco Churn".
+**Datasets → Add a table** → `sample_data/telco_churn.csv` → name "Telco Churn" → **Upload**.
 
 You see:
-- Shape: 7,043 × 21
-- Preview of the first 100 rows
-- Schema table (dtype, missing, unique)
+- The dataset with its shape: 7,043 rows, 21 columns
+- **Preview**: the first 100 rows
+- **Schema**: type, missing values and unique values per column
 
 The light profile is computed during the upload. It powers the **Explore** tab: a quick EDA with an overview, histograms/bar charts and missing values, before any job. The Menu Card also uses it for recommendations.
 
@@ -63,51 +60,53 @@ The light profile is computed during the upload. It powers the **Explore** tab: 
 
 | Wizard step | What you do / see |
 |---|---|
-| 1 Dataset & target | Pick "Telco Churn", target `Churn`. The system detects **binary**, with balance No 73% / Yes 27% (ratio 0.36) |
-| 2 Preset | Keep **Balanced** |
-| 3 Cleaning | All toggles on (defaults). `leakage_suspects = drop` |
-| 4 Preprocessing | All `Auto`. Hovering a choice shows its help text |
-| 5 Column overrides | Table of all 21 columns with detected types. Set `TotalCharges` → imputation **median**, and `SeniorCitizen` (detected boolean) → type **categorical**, encoding **onehot**. The preset label changes to **Custom** |
-| 6 Algorithms | Pre-ticked: Logistic Regression, Random Forest, XGBoost, LightGBM. Badges show speed and interpretability; regression-only models are hidden |
-| 7 Tuning & evaluation | Optuna, 10 min, 50 trials max · metric **ROC AUC** · 5 folds · test 20% |
-| 8 EDA, explainability & output | EDA: feature-vs-target on, 30 columns, 5,000 plot rows · SHAP on best model, 5 local explanations · PDF + HTML · include cleaned data + EDA report · best model only |
-| 9 Review plan | Calls `POST /jobs/plan` (below) |
+| 1 Data | Pick "Telco Churn", target `Churn`. The page says what the model will predict: one of two answers, **No** (73% of rows) or **Yes** (27% of rows) |
+| 2 Preset | Keep **Balanced**. Each preset says how many models it tries, whether it tunes them, and its time budget |
+| 3 Cleaning | All on (defaults), leakage suspects are dropped |
+| 4 Preprocessing | Everything on Auto. The line under an option says what the chosen value does |
+| 5 Columns | Table of all 20 columns with their detected types. Set `TotalCharges` → fill blanks with **Median**, and `SeniorCitizen` (detected yes/no) → read as **Category**, turn into numbers with **One-hot** |
+| 6 Models | The preset picks Logistic Regression, Random Forest, XGBoost and LightGBM. The table shows speed and interpretability; regression-only models are hidden |
+| 7 Tuning | Optuna, 10 min, 50 tries per model at most · metric **ROC AUC** · 5 folds · 20% test rows |
+| 8 Output | EDA: feature against target on, 30 columns, 5,000 plot rows · SHAP on the best model, 5 single predictions · PDF + HTML · cleaned data and EDA report included · best model only |
+| 9 Review & run | **Check the plan** calls `POST /jobs/plan` (below) and unlocks **Run** |
 
-**Review plan** shows, column by column:
-```
-customerID     → dropped        auto   ID-like: unique for every row
-SeniorCitizen  → categorical    user   Column override (type), one-hot encoding (user)
-TotalCharges   → numeric        auto   coerce: 99.8% parse as numbers
-                                user   impute: median (column override)
-                                auto   cap outliers: none (0% outliers)
-                                auto   scale: StandardScaler for logistic_regression only
-Contract       → categorical    auto   one-hot (3 levels ≤ 15)
-…
-Pipelines:
-  logistic_regression: impute → standard_scaler → one-hot → LogisticRegression (class_weight none: ratio 0.36 ≥ 0.2)
-  lightgbm:            impute → one-hot → LGBMClassifier
-Warnings: none
-```
-Optionally click **Save as preset** ("My churn setup"). Then click **▶ Run AutoML**.
+An option you change gets a "You" mark, and step 9 lists your changes. Your own decisions come first in the plan:
+
+| Column | Read as | What will happen | Decided by | Why |
+|---|---|---|---|---|
+| SeniorCitizen | Category | Read as a category | **You** | Column override: categorical |
+| | | One-hot encode | **You** | Column override: onehot |
+| TotalCharges | Number | Turn placeholders into blanks | Auto | 11 placeholder values (blank) → missing |
+| | | Turn text into numbers | Auto | 100.0% of values parse as numbers |
+| | | Fill blanks with the median | **You** | Column override: median |
+| customerID | Left out | Drop it | Auto | ID-like: unique for every row |
+| Contract | Category | One-hot encode | Auto | 3 levels ≤ 15 |
+| … | | | | |
+
+*You decided 2 of 20 columns. Auto decided the other 18.*
+
+Under it, the models it will train: Logistic Regression with standard scaling, the other three without scaling.
+
+Optionally open **Save these choices as a preset** ("My churn setup"). Then click **Run**: the page moves on to Job Progress.
 
 ### Step 4 · Watch it run (Job Progress, refreshes every 2 s)
 ```
-✅ load         0.4 s
-✅ profile      4.8 s   21 columns profiled + EDA, 6 insights, 2 warnings
-✅ clean        1.2 s   4 actions
-✅ split        0.2 s   5,634 train / 1,409 test (stratified)
-✅ preprocess   0.3 s   plan resolved (2 user decisions)
-⏳ train        50%     Logistic Regression ✅ 0.842 · Random Forest ✅ 0.839
-                        XGBoost ⏳ trial 18 (best 0.846) · LightGBM ⏳ trial 12
-⬜ compare  ⬜ explain  ⬜ report  ⬜ package
+Step 6 of 10: train and tune the models. 2 min 13 s so far, with a budget of 10 min for tuning.
+
+Read the table               Done      0.6 s        Logistic Regression   Done      50 tries   0.8440
+Explore the data             Done      21 s         Random Forest         Done      31 tries   0.8441
+Clean the table              Done      1.2 s        XGBoost               Running   22 tries   0.8479
+Set the test rows aside      Done      0.9 s        LightGBM              Waiting    0 tries   -
+Prepare the columns          Done      1.1 s
+Train and tune the models    Running   2 of 4 models done
+Score them on the test rows, Explain the predictions, Write the report, Pack the ZIP: Waiting
 ```
-A **Cancel** button is available until the job finishes.
+**Cancel job** is available until the job finishes.
 
 ### Step 5 · Explore results (Results page, 8 tabs)
 1. **Overview:**
-   - best model LightGBM, test ROC AUC 0.857 vs baseline 0.500
-   - duration 9 m 41 s
-   - Menu Card summary
+   - "LightGBM won": test ROC AUC 0.857, 0.357 better than no model; the cross-validation score; duration
+   - shortcuts to the ZIP, the decision log and the leaderboard
    - warnings: none
 2. **EDA:**
    - overview and per-column cards (histograms, box plots, top categories)
@@ -118,7 +117,7 @@ A **Cancel** button is available until the job finishes.
    - correlations: `tenure` ↔ `TotalCharges` strongly correlated (multicollinearity note)
    - key insights, e.g. "`Contract` is strongly associated with `Churn` (Cramér's V 0.41)"
    - warnings: `customerID` ID-like, `TotalCharges` numeric stored as text
-3. **Cleaning Log:** every decision with `decided_by`:
+3. **Cleaning log:** every decision in order, in words, with who made it. A line marks where the test rows were set aside. **Decided by** filters it; **Download as JSON** gives the raw entries:
 
    | # | Stage | Action | Column | By | Reason |
    |---|---|---|---|---|---|
@@ -131,7 +130,7 @@ A **Cancel** button is available until the job finishes.
    | 7 | preprocess | encode_onehot | Contract | auto | 3 levels ≤ 15 |
    | 8 | preprocess | imbalance | – | auto | Ratio 0.36 ≥ 0.2 → no resampling |
    | … | | | | | |
-4. **Plan & Pipelines:** the real `resolved_plan` (from the training split) and the steps of each algorithm's pipeline.
+4. **Plan & pipelines:** the real `resolved_plan` (from the training split) and the steps of each algorithm's pipeline.
 5. **Leaderboard:**
    - rank, CV mean ± std, test score
    - all binary metrics
@@ -143,7 +142,7 @@ A **Cancel** button is available until the job finishes.
    - beeswarm
    - 3 dependence plots
    - 5 individual explanations
-8. **Downloads:** **Download ZIP** (SHA-256 shown), report PDF/HTML, **Deploy best model** button (Phase 23).
+8. **Downloads:** **Get ZIP** (SHA-256 shown), report PDF/HTML, **Deploy best model** button (Phase 23).
 
 ### Step 6 · Use the ZIP anywhere
 ```powershell

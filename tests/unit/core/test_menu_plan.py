@@ -296,7 +296,8 @@ def test_user_decisions_are_marked_user_and_dropped_columns_dropped():
     by = {c["name"]: c for c in got["columns"]}
     assert by["row_id"]["final_type"] == "dropped"
     impute = next(s for s in by["a"]["steps"] if s["action"] == "impute")
-    assert impute["decided_by"] == "user"
+    assert impute["decided_by"] == "user" and impute["detail"] == "median"
+    assert "detail" not in next(s for s in by["row_id"]["steps"] if s["action"] == "drop_column")
 
 
 def test_preview_samples_large_data_stratified(monkeypatch):
@@ -399,6 +400,13 @@ def test_menu_recommends_from_the_light_profile():
         "name": "a", "detected_type": "numeric", "missing_pct": 0.0, "n_unique": 90,
         "skew": 3.0, "outlier_pct": 8.0,
     }  # fmt: skip
+
+
+def test_menu_says_which_models_each_preset_tries():
+    got = menu.build_menu({}, 100, "regression", [])["preset_algorithms"]
+    assert set(got) == set(PRESETS) and "ridge" in got["quick"]
+    assert len(got["quick"]) < len(got["balanced"]) < len(got["thorough"])
+    assert menu.build_menu({}, 0, None, [])["preset_algorithms"] == {}  # unknown before a target
 
 
 def test_generic_menu_matches_the_snapshot():

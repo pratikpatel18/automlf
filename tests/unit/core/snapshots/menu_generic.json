@@ -27,6 +27,7 @@
   ]
  },
  "columns": [],
+ "preset_algorithms": {},
  "preset_values": {
   "balanced": {},
   "quick": {
@@ -83,28 +84,32 @@
       }
      ],
      "default": null,
+     "help": "Auto-detect reads it from the target column.",
      "key": "task_type",
-     "label": "Task type",
+     "label": "Kind of prediction",
      "type": "select"
     },
     {
      "default": [],
+     "help": "They go before anything else happens.",
      "key": "data.exclude_columns",
-     "label": "Exclude columns",
+     "label": "Leave out these columns",
      "type": "list"
     },
     {
      "default": null,
+     "help": "A random sample. Empty means every row.",
      "key": "data.sample_rows",
-     "label": "Sample rows",
+     "label": "Use only this many rows",
      "max": 1000000,
      "min": 1000,
      "type": "number"
     },
     {
      "default": 42,
+     "help": "The same number gives the same split and the same result.",
      "key": "data.seed",
-     "label": "Seed",
+     "label": "Random seed",
      "max": 2147483648,
      "min": 0,
      "type": "number"
@@ -117,14 +122,16 @@
    "fields": [
     {
      "default": true,
+     "help": "Only rows that match exactly.",
      "key": "cleaning.drop_duplicates",
-     "label": "Drop duplicates",
+     "label": "Remove duplicate rows",
      "type": "bool"
     },
     {
      "default": true,
+     "help": "For text that only means there is no value.",
      "key": "cleaning.normalize_missing_tokens",
-     "label": "Normalize missing tokens",
+     "label": "Turn placeholders into blanks",
      "type": "bool"
     },
     {
@@ -136,46 +143,53 @@
       "?",
       "-"
      ],
+     "help": "Capital letters do not matter.",
      "key": "cleaning.missing_tokens",
-     "label": "Missing tokens",
+     "label": "Placeholders",
      "type": "list"
     },
     {
      "default": true,
+     "help": "When at least 95% of a column's values are numbers.",
      "key": "cleaning.coerce_numeric_text",
-     "label": "Coerce numeric text",
+     "label": "Turn text into numbers",
      "type": "bool"
     },
     {
      "default": true,
+     "help": "They cannot help a model.",
      "key": "cleaning.drop_constant",
-     "label": "Drop constant",
+     "label": "Drop columns with one value",
      "type": "bool"
     },
     {
      "default": true,
+     "help": "Such as a number that is different on every row.",
      "key": "cleaning.drop_id_like",
-     "label": "Drop id like",
+     "label": "Drop ID columns",
      "type": "bool"
     },
     {
      "default": true,
+     "help": "The limit is the next option.",
      "key": "cleaning.drop_high_missing",
-     "label": "Drop high missing",
+     "label": "Drop mostly empty columns",
      "type": "bool"
     },
     {
      "default": 0.6,
+     "help": "Share of blank values: 0.6 is 60%.",
      "key": "cleaning.high_missing_threshold",
-     "label": "High missing threshold",
+     "label": "Mostly empty means over",
      "max": 0.95,
      "min": 0.3,
      "type": "number"
     },
     {
      "default": true,
+     "help": "Off means date columns are dropped.",
      "key": "cleaning.datetime_features",
-     "label": "Datetime features",
+     "label": "Split dates into parts",
      "type": "bool"
     },
     {
@@ -193,11 +207,11 @@
        "value": "day"
       },
       {
-       "label": "dayofweek",
+       "label": "day of week",
        "value": "dayofweek"
       },
       {
-       "label": "is_weekend",
+       "label": "weekend",
        "value": "is_weekend"
       },
       {
@@ -213,25 +227,26 @@
       "is_weekend"
      ],
      "key": "cleaning.datetime_parts",
-     "label": "Datetime parts",
+     "label": "Date parts to use",
      "type": "multiselect"
     },
     {
      "choices": [
       {
        "disabled": false,
-       "label": "Drop",
+       "label": "Drop them",
        "value": "drop"
       },
       {
        "disabled": false,
-       "label": "Warn",
+       "label": "Keep them and warn me",
        "value": "warn"
       }
      ],
      "default": "drop",
+     "help": "They match the target too well to be known in advance.",
      "key": "cleaning.leakage_suspects",
-     "label": "Leakage suspects",
+     "label": "Columns that give the answer away",
      "type": "select"
     }
    ],
@@ -250,31 +265,31 @@
       },
       {
        "disabled": false,
-       "help": "Fill missing numbers: Mean",
+       "help": "The average of the column",
        "label": "Mean",
        "value": "mean"
       },
       {
        "disabled": false,
-       "help": "Fill missing numbers: Median",
+       "help": "The middle value; outliers do not move it",
        "label": "Median",
        "value": "median"
       },
       {
        "disabled": false,
-       "help": "Fill missing numbers: Most frequent",
+       "help": "The commonest value",
        "label": "Most frequent",
        "value": "most_frequent"
       },
       {
        "disabled": false,
-       "help": "Fill missing numbers: Constant 0",
+       "help": "Always 0",
        "label": "Constant 0",
        "value": "constant_zero"
       },
       {
        "disabled": false,
-       "help": "Fill missing numbers: KNN (k=5)",
+       "help": "The average of the 5 most similar rows; slower",
        "label": "KNN (k=5)",
        "value": "knn"
       }
@@ -289,7 +304,7 @@
      "choices": [
       {
        "disabled": false,
-       "help": "Most frequent level",
+       "help": "Most frequent level up to 5% missing, otherwise a level of its own",
        "label": "Auto (recommended)",
        "value": "auto"
       },
@@ -334,7 +349,7 @@
      ],
      "default": "auto",
      "key": "preprocessing.missing_indicators",
-     "label": "Missing indicators",
+     "label": "Mark where values were missing",
      "recommended": "auto",
      "type": "select"
     },
@@ -380,13 +395,14 @@
       },
       {
        "disabled": false,
-       "label": "Yeo johnson",
+       "help": "Make skewed columns (|skew| > 1) more symmetric",
+       "label": "Yeo-Johnson",
        "value": "yeo_johnson"
       }
      ],
      "default": "none",
      "key": "preprocessing.skew_transform",
-     "label": "Skew transform",
+     "label": "Skewed numbers",
      "type": "select"
     },
     {
@@ -399,32 +415,32 @@
       },
       {
        "disabled": false,
-       "help": "Scale numbers: Standard",
+       "help": "Mean 0 and standard deviation 1",
        "label": "Standard",
        "value": "standard"
       },
       {
        "disabled": false,
-       "help": "Scale numbers: Min-max",
+       "help": "Between 0 and 1",
        "label": "Min-max",
        "value": "minmax"
       },
       {
        "disabled": false,
-       "help": "Scale numbers: Robust",
+       "help": "By median and quartiles, so outliers matter less",
        "label": "Robust",
        "value": "robust"
       },
       {
        "disabled": false,
-       "help": "Scale numbers: None",
+       "help": "Leave numbers as they are",
        "label": "None",
        "value": "none"
       }
      ],
      "default": "auto",
      "key": "preprocessing.scaling",
-     "label": "Scaling",
+     "label": "Scale numbers",
      "recommended": "auto",
      "type": "select"
     },
@@ -457,14 +473,15 @@
      ],
      "default": "auto",
      "key": "preprocessing.encoding",
-     "label": "Encoding",
+     "label": "Turn categories into numbers",
      "recommended": "auto",
      "type": "select"
     },
     {
      "default": 15,
+     "help": "Auto uses target encoding for a column with more levels than this.",
      "key": "preprocessing.max_onehot_levels",
-     "label": "Max onehot levels",
+     "label": "One-hot level limit",
      "max": 100,
      "min": 2,
      "type": "number"
@@ -473,48 +490,55 @@
      "choices": [
       {
        "disabled": false,
+       "help": "Use every column",
        "label": "None",
        "value": "none"
       },
       {
        "disabled": false,
-       "label": "Variance",
+       "help": "Drop columns that hardly change",
+       "label": "Variance threshold",
        "value": "variance"
       },
       {
        "disabled": false,
-       "label": "Mutual info",
+       "help": "Keep the columns that say most about the target",
+       "label": "Mutual information",
        "value": "mutual_info"
       },
       {
        "disabled": false,
-       "label": "Model based",
+       "help": "Keep the columns a quick forest relies on",
+       "label": "Model-based (ExtraTrees)",
        "value": "model_based"
       }
      ],
      "default": "none",
      "key": "preprocessing.feature_selection.method",
-     "label": "Method",
+     "label": "Keep only useful columns",
      "type": "select"
     },
     {
      "default": 80,
+     "help": "For mutual information and model-based.",
      "key": "preprocessing.feature_selection.keep_percent",
-     "label": "Keep percent",
+     "label": "Percent of columns to keep",
      "max": 100,
      "min": 10,
      "type": "number"
     },
     {
      "default": false,
+     "help": "Explanations then describe the combined columns, not your own.",
      "key": "preprocessing.pca.enabled",
-     "label": "Enabled",
+     "label": "Combine columns with PCA",
      "type": "bool"
     },
     {
      "default": 0.95,
+     "help": "0.95 keeps 95% of the information.",
      "key": "preprocessing.pca.variance",
-     "label": "Variance",
+     "label": "PCA: variance to keep",
      "max": 0.99,
      "min": 0.5,
      "type": "number"
@@ -523,7 +547,7 @@
      "choices": [
       {
        "disabled": false,
-       "help": "Class weights or SMOTE when the minority class is under 20%",
+       "help": "Class weights or SMOTE when the smallest class is under 0.2 of the largest",
        "label": "Auto (recommended)",
        "value": "auto"
       },
@@ -554,7 +578,7 @@
      ],
      "default": "auto",
      "key": "preprocessing.imbalance",
-     "label": "Imbalance",
+     "label": "Uneven classes",
      "recommended": "auto",
      "type": "select"
     },
@@ -580,7 +604,7 @@
      ],
      "default": "none",
      "key": "preprocessing.target_transform",
-     "label": "Transform target",
+     "label": "Transform the target",
      "type": "select"
     }
    ],
@@ -706,32 +730,34 @@
      "choices": [
       {
        "disabled": false,
-       "label": "Optuna",
+       "label": "Tune each model (Optuna)",
        "value": "optuna"
       },
       {
        "disabled": false,
-       "label": "Defaults only",
+       "label": "Standard settings, no tuning",
        "value": "defaults_only"
       }
      ],
      "default": "optuna",
      "key": "tuning.mode",
-     "label": "Mode",
+     "label": "Model settings",
      "type": "select"
     },
     {
      "default": 10,
+     "help": "For the whole run, shared by the models. A run can go a little over.",
      "key": "tuning.budget_minutes",
-     "label": "Budget minutes",
+     "label": "Time budget in minutes",
      "max": 60,
      "min": 1,
      "type": "number"
     },
     {
      "default": 50,
+     "help": "Tuning stops here or when the time is up.",
      "key": "tuning.max_trials_per_algorithm",
-     "label": "Max trials per algorithm",
+     "label": "Most tries per model",
      "max": 500,
      "min": 5,
      "type": "number"
@@ -814,8 +840,9 @@
       }
      ],
      "default": null,
+     "help": "Every other metric is measured and shown too.",
      "key": "evaluation.metric",
-     "label": "Ranking metric",
+     "label": "Rank models by",
      "type": "select"
     },
     {
@@ -837,14 +864,16 @@
       }
      ],
      "default": 5,
+     "help": "More folds give a steadier score and take longer.",
      "key": "evaluation.cv_folds",
-     "label": "Cv folds",
+     "label": "Cross-validation folds",
      "type": "select"
     },
     {
      "default": 0.2,
+     "help": "No model learns from these rows. 0.2 is 20%.",
      "key": "evaluation.test_size",
-     "label": "Test size",
+     "label": "Share of rows kept for the final test",
      "max": 0.4,
      "min": 0.1,
      "type": "number"
@@ -857,22 +886,25 @@
    "fields": [
     {
      "default": true,
+     "help": "Charts and statistical tests.",
      "key": "eda.bivariate",
-     "label": "Bivariate",
+     "label": "Compare each column with the target",
      "type": "bool"
     },
     {
      "default": 30,
+     "help": "The ones most related to the target come first.",
      "key": "eda.max_columns",
-     "label": "Max columns",
+     "label": "Most columns to chart",
      "max": 100,
      "min": 10,
      "type": "number"
     },
     {
      "default": 5000,
+     "help": "Statistics use every row.",
      "key": "eda.plot_sample_rows",
-     "label": "Plot sample rows",
+     "label": "Rows drawn in scatter and box plots",
      "max": 50000,
      "min": 1000,
      "type": "number"
@@ -885,32 +917,34 @@
    "fields": [
     {
      "default": true,
+     "help": "SHAP values: what pushed a score up.",
      "key": "explainability.enabled",
-     "label": "Enabled",
+     "label": "Explain the predictions",
      "type": "bool"
     },
     {
      "choices": [
       {
        "disabled": false,
-       "label": "Best",
+       "label": "The best model",
        "value": "best"
       },
       {
        "disabled": false,
-       "label": "Top3",
+       "label": "The best three models",
        "value": "top3"
       }
      ],
      "default": "best",
      "key": "explainability.scope",
-     "label": "Scope",
+     "label": "Explain",
      "type": "select"
     },
     {
      "default": 5,
+     "help": "Rows from the test set, one chart each.",
      "key": "explainability.local_samples",
-     "label": "Local samples",
+     "label": "Single predictions to explain",
      "max": 20,
      "min": 0,
      "type": "number"
@@ -924,11 +958,11 @@
     {
      "choices": [
       {
-       "label": "pdf",
+       "label": "PDF",
        "value": "pdf"
       },
       {
-       "label": "html",
+       "label": "HTML",
        "value": "html"
       }
      ],
@@ -942,32 +976,33 @@
     },
     {
      "default": true,
+     "help": "Turn this off for sensitive data.",
      "key": "output.include_cleaned_data",
-     "label": "Include cleaned data",
+     "label": "Put the cleaned data in the ZIP",
      "type": "bool"
     },
     {
      "default": true,
      "key": "output.include_eda_report",
-     "label": "Include eda report",
+     "label": "Put the data report in the ZIP",
      "type": "bool"
     },
     {
      "choices": [
       {
        "disabled": false,
-       "label": "Best",
+       "label": "The best model",
        "value": "best"
       },
       {
        "disabled": false,
-       "label": "All",
+       "label": "Every model",
        "value": "all"
       }
      ],
      "default": "best",
      "key": "output.models",
-     "label": "Models",
+     "label": "Models in the ZIP",
      "type": "select"
     }
    ],

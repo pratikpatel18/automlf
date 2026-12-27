@@ -135,7 +135,8 @@ def datetime_stats(s: pd.Series) -> dict[str, Any]:
     d = typed_series(s, "datetime").dropna()
     if d.empty:
         return {}
-    span_days = (d.max() - d.min()).days
+    # Python datetimes: a pandas Timedelta overflows past ~292 years (e.g. 1700 and 2020)
+    span_days = (d.max().to_pydatetime() - d.min().to_pydatetime()).days
     freq = "D" if span_days <= 60 else "M" if span_days <= 5 * 365 else "Y"
     counts = d.dt.tz_localize(None).dt.to_period(freq).value_counts().sort_index()
     return {

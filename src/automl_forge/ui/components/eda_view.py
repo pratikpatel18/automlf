@@ -1,4 +1,4 @@
-"""Draws a dataset's light profile (Explore tab): overview, column table, one chart per column."""
+"""Draws a dataset's light profile (Explore tab) and the full EDA of a finished job."""
 
 from __future__ import annotations
 
@@ -8,19 +8,26 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from automl_forge.ui.components import plots
+from automl_forge.ui.components.markup import KIND
 
-def column_table(profile: dict[str, Any]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "column": c["name"],
-                "type": c["inferred_type"],
-                "missing %": round(100 * c.get("missing_pct", 0.0), 2),
-                "unique": c["n_unique"],
-            }
-            for c in profile["columns"]
-        ]
-    )
+EFFECT = {"cramers_v": "Cram\u00e9r's V", "eta2": "eta squared", "spearman_rho": "Spearman \u03c1"}
+
+
+def table(rows: Any) -> None:
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+
+
+def column_table(profile: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "Column": c["name"],
+            "Type": KIND.get(c["inferred_type"], c["inferred_type"]),
+            "Missing %": round(100 * c.get("missing_pct", 0.0), 2),
+            "Unique values": c["n_unique"],
+        }
+        for c in profile["columns"]
+    ]
 
 
 def column_figure(col: dict[str, Any]) -> go.Figure | None:
@@ -35,73 +42,109 @@ def column_figure(col: dict[str, Any]) -> go.Figure | None:
         fig = go.Figure(go.Bar(x=[str(x) for x in labels], y=list(counts)))
     else:
         return None
-    fig.update_layout(title=col["name"], margin={"t": 40, "b": 20}, height=300)
+    fig.update_layout(title=col["name"], yaxis_title="rows", template="plotly_white")
     return fig
 
 
 def render(profile: dict[str, Any], key: str) -> None:
-    a, b, c = st.columns(3)
-    a.metric("Rows", f"{profile['n_rows']:,}")
-    b.metric("Columns", profile["n_cols"])
     if profile.get("sampled_rows") and profile["sampled_rows"] < profile["n_rows"]:
-        c.metric("Profiled on a sample of", f"{profile['sampled_rows']:,}")
-    st.dataframe(column_table(profile), hide_index=True, use_container_width=True)
-    names = [col["name"] for col in profile["columns"]]
-    pick = st.selectbox("Look at a column", names, key=f"{key}:col")
-    col = next(c for c in profile["columns"] if c["name"] == pick)
-    fig = column_figure(col)
-    if fig:
-        st.plotly_chart(fig, use_container_width=True, key=f"{key}:fig")
-    else:
-        st.caption("No chart for this column type.")
+        st.caption(f"Measured on a sample of {profile['sampled_rows']:,} rows.")
+    left, right = st.columns(2, gap="large")
+    with left:
+        table(column_table(profile))
+    figures = {col["name"]: column_figure(col) for col in profile["columns"]}
+    names = list(figures)
+    first = next((i for i, n in enumerate(names) if figures[n]), 0)  # an ID column has no chart
+    with right:
+        pick = st.selectbox("Look at a column", names, index=first, key=f"{key}:col")
+        if fig := figures[pick]:
+            plots.show(fig, f"{key}:fig")
+        else:
+            st.caption("There is no chart for this kind of column.")
 
 
 # --- the full EDA of a finished job (`eda.json`) ------------------------------------------------
-def _table(rows: list[dict[str, Any]]) -> None:
-    if rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+def link_text(s: dict[str, Any]) -> str:
+    """The test between one column and the target, in words."""
+    p = "p < 0.001" if s["p_value"] < 0.001 else f"p = {s['p_value']:.3f}"
+    name = EFFECT.get(s["effect_name"], s["effect_name"].replace("_", " "))
+    return f"Link with the target: {name} {s['effect']:.2f} ({s['test']} test, {p})."
 
 
 def render_full(eda: dict[str, Any], key: str) -> None:
     """Overview, insights, target, per-column plots, associations, missing values, correlations."""
-    from automl_forge.ui.components import plots
-
     o = eda["overview"]
     a, b, c, d = st.columns(4)
     a.metric("Rows", f"{o['n_rows']:,}")
     b.metric("Columns", o["n_cols"])
-    c.metric("Duplicate rows", o["duplicate_rows"])
+    c.metric("Duplicate rows", f"{o['duplicate_rows']:,}")
     d.metric("Missing cells", f"{o['missing_pct']:.2%}")
-    for ins in eda.get("insights", []):
-        st.markdown(f"- {ins['message']}" + (f" _{ins['hint']}_" if ins.get("hint") else ""))
+
+    if eda.get("insights"):
+        st.header("What stands out")
+        st.markdown(
+            "\n".join(
+                f"- {ins['message']}" + (f" _{ins['hint']}_" if ins.get("hint") else "")
+                for ins in eda["insights"]
+            )
+        )
     for w in eda.get("warnings", []):
         st.warning(w["message"])
 
-    st.subheader("Target")
-    plots.grid(eda["target"].get("plots", {}), f"{key}:target")
+    target, related = st.columns(2, gap="large")
+    with target:
+        st.header("Target")
+        for name, spec in eda["target"].get("plots", {}).items():
+            plots.show(spec, f"{key}:target:{name}")
+    with related:
+        st.header("Which columns relate most to it")
+        for name, spec in eda["association"].get("plots", {}).items():
+            plots.show(spec, f"{key}:assoc:{name}")
+        if eda["association"]["ranking"]:
+            with st.expander("See the numbers"):
+                table(
+                    pd.DataFrame(eda["association"]["ranking"]).rename(
+                        columns={"column": "Column", "mutual_info": "Mutual information"}
+                    )
+                )
 
-    st.subheader("One column at a time")
+    st.header("One column at a time")
     columns = list(eda["univariate"])
     if columns:
         pick = st.selectbox("Column", columns, key=f"{key}:col")
-        plots.grid(eda["univariate"][pick], f"{key}:uni:{pick}")
         stats = [s for s in eda["bivariate"]["stats"] if s["column"] == pick]
         if stats:
-            s = stats[0]
-            st.caption(
-                f"Against the target: {s['test']}, p = {s['p_value']:.3g}, "
-                f"{s['effect_name']} = {s['effect']:.2f}"
-            )
-            plots.grid(eda["bivariate"]["plots"].get(pick, {}), f"{key}:bi:{pick}")
+            st.caption(link_text(stats[0]))
+        both = {
+            **{f"uni:{n}": p for n, p in eda["univariate"][pick].items()},
+            **{f"bi:{n}": p for n, p in eda["bivariate"]["plots"].get(pick, {}).items()},
+        }
+        plots.grid(both, f"{key}:{pick}")
 
-    st.subheader("Which columns relate most to the target")
-    _table(eda["association"]["ranking"])
-    plots.grid(eda["association"].get("plots", {}), f"{key}:assoc")
+    st.header("Missing values")
+    if eda["missing"]["columns"]:
+        table(
+            {
+                "Column": m["name"],
+                "Missing rows": m["n_missing"],
+                "Missing %": round(100 * m["missing_pct"], 2),
+            }
+            for m in eda["missing"]["columns"]
+        )
+        plots.grid(eda["missing"].get("plots", {}), f"{key}:missing")
+    else:
+        st.markdown("Every cell has a value.")
 
-    st.subheader("Missing values")
-    _table(eda["missing"]["columns"])
-    plots.grid(eda["missing"].get("plots", {}), f"{key}:missing")
-
-    st.subheader("Correlations")
+    st.header("Correlations")
     plots.grid(eda["correlations"].get("plots", {}), f"{key}:corr")
-    _table(eda["correlations"]["high_pairs"])
+    if eda["correlations"]["high_pairs"]:
+        st.caption("Pairs that say almost the same thing:")
+        table(
+            {
+                "Column": h["a"],
+                "And": h["b"],
+                "Measure": EFFECT.get(h["method"], h["method"].capitalize()),
+                "Value": round(h["value"], 3),
+            }
+            for h in eda["correlations"]["high_pairs"]
+        )

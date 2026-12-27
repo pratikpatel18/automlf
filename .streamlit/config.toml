@@ -1,0 +1,14 @@
+# Dashboard look (Streamlit 1.40 theme options). Light: the app is shown on projectors and laptops in lit rooms.
+[theme]
+base = "light"
+primaryColor = "#1F5F8B"              # one accent: primary buttons, selected tab, focus
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F4F7"  # sidebar, inputs, table headers
+textColor = "#1C2430"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"  # hides Streamlit's own "Deploy" button, which is not this app's model deployment
+
+[server]
+enableStaticServing = true  # the two fonts in src/automl_forge/ui/static

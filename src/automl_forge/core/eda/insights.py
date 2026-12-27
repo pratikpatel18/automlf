@@ -55,7 +55,8 @@ def insights(
                 hint = "Keep the missing-value indicator (missing_indicators)."
                 out.append(_ins("informative_missingness", [name], "p_value", p, msg, hint))
     for r in high_pairs[:MAX_PER_RULE]:
-        msg = f"`{r['a']}` and `{r['b']}` are almost redundant ({r['method']} {r['value']:.2f})"
+        label = LABEL.get(r["method"], r["method"].capitalize())
+        msg = f"`{r['a']}` and `{r['b']}` are almost redundant ({label} {r['value']:.2f})"
         out.append(_ins("multicollinearity", [r["a"], r["b"]], r["method"], r["value"], msg))
     for c in report["columns"]:
         if c["name"] == target:

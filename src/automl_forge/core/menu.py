@@ -19,21 +19,122 @@ from automl_forge.core.processing.registry import ProcessingOption
 
 AUTO_HELP = {
     "numeric_imputation": "Median if skewed (|skew| > 1), otherwise mean",
-    "categorical_imputation": "Most frequent level",
+    "categorical_imputation": "Most frequent level up to 5% missing, otherwise a level of its own",
     "missing_indicators": "Flags for columns with more than 5% gaps",
     "outliers": "IQR capping for columns with outliers, only for models that need scaling",
     "scaling": "Standard scaling only for models that need it",
     "encoding": "One-hot up to the level limit, otherwise target encoding",
-    "imbalance": "Class weights or SMOTE when the minority class is under 20%",
+    "imbalance": "Class weights or SMOTE when the smallest class is under 0.2 of the largest",
 }
-STEP = {"skew_transform": "skew"}  # menu field -> processing-option step name
-LABELS = {
-    "target": "Target column",
-    "task_type": "Task type",
-    "numeric_imputation": "Fill missing numbers with",
-    "categorical_imputation": "Fill missing categories with",
-    "target_transform": "Transform target",
-    "metric": "Ranking metric",
+STEP = {"method": "feature_selection"}  # menu field -> processing-option step name
+TEXT = {  # option path -> (label, what it does); a new option without one shows its key
+    "task_type": ("Kind of prediction", "Auto-detect reads it from the target column."),
+    "data.exclude_columns": ("Leave out these columns", "They go before anything else happens."),
+    "data.sample_rows": ("Use only this many rows", "A random sample. Empty means every row."),
+    "data.seed": ("Random seed", "The same number gives the same split and the same result."),
+    "cleaning.drop_duplicates": ("Remove duplicate rows", "Only rows that match exactly."),
+    "cleaning.normalize_missing_tokens": (
+        "Turn placeholders into blanks",
+        "For text that only means there is no value.",
+    ),
+    "cleaning.missing_tokens": ("Placeholders", "Capital letters do not matter."),
+    "cleaning.coerce_numeric_text": (
+        "Turn text into numbers",
+        "When at least 95% of a column's values are numbers.",
+    ),
+    "cleaning.drop_constant": ("Drop columns with one value", "They cannot help a model."),
+    "cleaning.drop_id_like": (
+        "Drop ID columns",
+        "Such as a number that is different on every row.",
+    ),
+    "cleaning.drop_high_missing": ("Drop mostly empty columns", "The limit is the next option."),
+    "cleaning.high_missing_threshold": (
+        "Mostly empty means over",
+        "Share of blank values: 0.6 is 60%.",
+    ),
+    "cleaning.datetime_features": (
+        "Split dates into parts",
+        "Off means date columns are dropped.",
+    ),
+    "cleaning.datetime_parts": ("Date parts to use", ""),
+    "cleaning.leakage_suspects": (
+        "Columns that give the answer away",
+        "They match the target too well to be known in advance.",
+    ),
+    "preprocessing.numeric_imputation": ("Fill missing numbers with", ""),
+    "preprocessing.categorical_imputation": ("Fill missing categories with", ""),
+    "preprocessing.missing_indicators": ("Mark where values were missing", ""),
+    "preprocessing.outliers": ("Outliers", ""),
+    "preprocessing.skew_transform": ("Skewed numbers", ""),
+    "preprocessing.scaling": ("Scale numbers", ""),
+    "preprocessing.encoding": ("Turn categories into numbers", ""),
+    "preprocessing.max_onehot_levels": (
+        "One-hot level limit",
+        "Auto uses target encoding for a column with more levels than this.",
+    ),
+    "preprocessing.feature_selection.method": ("Keep only useful columns", ""),
+    "preprocessing.feature_selection.keep_percent": (
+        "Percent of columns to keep",
+        "For mutual information and model-based.",
+    ),
+    "preprocessing.pca.enabled": (
+        "Combine columns with PCA",
+        "Explanations then describe the combined columns, not your own.",
+    ),
+    "preprocessing.pca.variance": ("PCA: variance to keep", "0.95 keeps 95% of the information."),
+    "preprocessing.imbalance": ("Uneven classes", ""),
+    "preprocessing.target_transform": ("Transform the target", ""),
+    "tuning.mode": ("Model settings", ""),
+    "tuning.budget_minutes": (
+        "Time budget in minutes",
+        "For the whole run, shared by the models. A run can go a little over.",
+    ),
+    "tuning.max_trials_per_algorithm": (
+        "Most tries per model",
+        "Tuning stops here or when the time is up.",
+    ),
+    "evaluation.metric": ("Rank models by", "Every other metric is measured and shown too."),
+    "evaluation.cv_folds": (
+        "Cross-validation folds",
+        "More folds give a steadier score and take longer.",
+    ),
+    "evaluation.test_size": (
+        "Share of rows kept for the final test",
+        "No model learns from these rows. 0.2 is 20%.",
+    ),
+    "eda.bivariate": ("Compare each column with the target", "Charts and statistical tests."),
+    "eda.max_columns": (
+        "Most columns to chart",
+        "The ones most related to the target come first.",
+    ),
+    "eda.plot_sample_rows": ("Rows drawn in scatter and box plots", "Statistics use every row."),
+    "explainability.enabled": ("Explain the predictions", "SHAP values: what pushed a score up."),
+    "explainability.scope": ("Explain", ""),
+    "explainability.local_samples": (
+        "Single predictions to explain",
+        "Rows from the test set, one chart each.",
+    ),
+    "output.report_formats": ("Report formats", ""),
+    "output.include_cleaned_data": (
+        "Put the cleaned data in the ZIP",
+        "Turn this off for sensitive data.",
+    ),
+    "output.include_eda_report": ("Put the data report in the ZIP", ""),
+    "output.models": ("Models in the ZIP", ""),
+}
+CHOICE_LABELS = {  # (menu field, value) -> label, where the value alone does not say it
+    ("leakage_suspects", "drop"): "Drop them",
+    ("leakage_suspects", "warn"): "Keep them and warn me",
+    ("mode", "optuna"): "Tune each model (Optuna)",
+    ("mode", "defaults_only"): "Standard settings, no tuning",
+    ("scope", "best"): "The best model",
+    ("scope", "top3"): "The best three models",
+    ("models", "best"): "The best model",
+    ("models", "all"): "Every model",
+    ("datetime_parts", "dayofweek"): "day of week",
+    ("datetime_parts", "is_weekend"): "weekend",
+    ("report_formats", "pdf"): "PDF",
+    ("report_formats", "html"): "HTML",
 }
 CLASSIFICATION_ONLY = {"imbalance"}
 SECTIONS = [
@@ -73,7 +174,8 @@ def _choice(value: Any, field: str, task: str | None, facts: dict[str, Any]) -> 
         pass
     c: dict[str, Any] = {
         "value": value,
-        "label": opt.label if opt else str(value).replace("_", " ").capitalize(),
+        "label": CHOICE_LABELS.get((field, value))
+        or (opt.label if opt else str(value).replace("_", " ").capitalize()),
     }
     if value == "auto":
         c["label"] = "Auto (recommended)"
@@ -110,11 +212,10 @@ def _field(
 ) -> dict[str, Any]:
     key = path.split(".")[-1]
     tp = _unwrap(info.annotation)
-    out: dict[str, Any] = {
-        "key": path,
-        "label": LABELS.get(key, key.replace("_", " ").capitalize()),
-        "default": default,
-    }
+    label, about = TEXT.get(path, (key.replace("_", " ").capitalize(), ""))
+    out: dict[str, Any] = {"key": path, "label": label, "default": default}
+    if about:
+        out["help"] = about
     if get_origin(tp) is Literal:
         out["type"] = "select"
         values = list(get_args(tp)) + ([None] if info.annotation != tp else [])
@@ -124,7 +225,10 @@ def _field(
         ]
     elif get_origin(tp) is list and get_origin(get_args(tp)[0]) is Literal:
         out["type"] = "multiselect"
-        out["choices"] = [{"value": v, "label": str(v)} for v in get_args(get_args(tp)[0])]
+        out["choices"] = [
+            {"value": v, "label": CHOICE_LABELS.get((key, v), str(v))}
+            for v in get_args(get_args(tp)[0])
+        ]
     elif get_origin(tp) is list:
         out["type"] = "list"
     elif tp is bool:
@@ -245,6 +349,7 @@ def build_menu(
         "task_type_detected": task,
         "presets": [k for k in PRESETS],
         "preset_values": PRESETS,
+        "preset_algorithms": {p: preset_algorithms(p, task) for p in PRESETS} if task else {},
         "saved_presets": saved_presets,
         "columns": columns,
         "sections": [

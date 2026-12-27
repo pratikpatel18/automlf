@@ -1,7 +1,7 @@
 """README screenshots of the dashboard (docs/screenshots/*.png), taken with the installed Edge.
 
     pip install "playwright>=1.45,<2"          # no browser download: channel="msedge"
-    python -m scripts.screenshots --email you@example.com --password ... --job <job id>
+    python -m scripts.screenshots --email you@example.com --password ...
 
 Needs a signed-up user whose newest job has finished (and, for the Deployments shot, a deployment).
 """
@@ -81,6 +81,7 @@ def main() -> int:
         go("Deployments")
         page.get_by_role("button", name="Make a drift report").click()
         settle(page, 8)
+        page.get_by_text("Open the full report").scroll_into_view_if_needed()
         shot(page, "deployments")
         browser.close()
     return 0

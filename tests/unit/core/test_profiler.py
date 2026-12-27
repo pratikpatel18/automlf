@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy import stats as sps
 
-from automl_forge.core.agents.profiler import ProfileError, infer_type, profile
+from automl_forge.core.agents.profiler import ProfileError, datetime_stats, infer_type, profile
 
 N = 200
 rng = np.random.default_rng(0)
@@ -94,6 +94,11 @@ def test_datetime_stats():
     assert c["inferred_type"] == "datetime"
     assert c["stats"]["period"] == "M"
     assert sum(n for _, n in c["stats"]["counts"]) == 90
+
+
+def test_datetime_stats_handle_dates_centuries_apart():
+    st = datetime_stats(pd.Series(["1700-01-01", "2020-06-01", "1999-03-04"] * 5))  # 320 years
+    assert st["period"] == "Y" and sum(n for _, n in st["counts"]) == 15
 
 
 def test_dataset_facts():
