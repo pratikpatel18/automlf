@@ -95,7 +95,7 @@ Trust boundaries:
 
 ### 2.10 Dependencies & supply chain
 - [ ] **S-DEP-1** Pinned requirements (hashes for prod images). *Open:* no lockfile with hashes yet (Phase 24).
-- [ ] **S-DEP-2** pip-audit fails CI on known CVEs. *Partly:* `security.yml` fails on known CVEs except 12 accepted ones (§5); the workflow has not run on GitHub yet.
+- [ ] **S-DEP-2** pip-audit fails CI on known CVEs. *Partly:* `security.yml` fails on known CVEs except 14 accepted ones (§5); the workflow has not run on GitHub yet.
 - [x] **S-DEP-3** Dependabot for pip, Docker and GitHub Actions.
 - [x] **S-DEP-4** Actions pinned to commit SHAs; `permissions: contents: read` by default.
 
@@ -145,6 +145,8 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy imag
 | pyarrow 17 (1 advisory) | the fix (23.0.1) needs NumPy 2; the stack is pinned to NumPy 1.26 | Parquet parsing of user uploads | NumPy 2 migration |
 | orjson 3.13.0 (4 advisories, no fixed version published) | pulled in by Prefect | Worker | an upstream fix |
 | pillow 11.3 and streamlit 1.40 (about 57 advisories) | streamlit 1.40 pins pillow<12; the audit of `ui.txt` is report-only in CI | Dashboard container; it does not process uploaded images | a newer Streamlit |
+| lightgbm 4.6.0 (CVE-2026-92786, no fixed version published) | out-of-bounds write when a crafted model file is used for SHAP; 4.7.0 is affected too | Worker and model server; they only load models the app trained, and model uploads are refused (S-UP-5) | an upstream fix |
+| pillow 13.0.0 in `base.txt` (CVE-2026-137940, no fixed version published) | integer overflow crash in `ImageMath`; pulled in by other packages | API and worker; our code never calls `ImageMath` | an upstream fix |
 | MLflow server 2.17 (21 advisories, 6 critical) | 3.x is a major upgrade of the tracking server and its database | Not reachable from outside: no published port in prod (127.0.0.1 only, for an SSH tunnel); only the API, worker and model server talk to it | Upgrade the `mlflow` image to 3.x with a database migration |
 | S-UP-7 parse timeout | no wall-clock limit on parsing; memory and size are bounded (row/column limits, 200 MB) | Worker CPU time | a subprocess with a timeout in `core/loaders.py` |
 | S-INF-1…5, S-DEP-1, S-AZ-4 | Phase 23/24 | | |
