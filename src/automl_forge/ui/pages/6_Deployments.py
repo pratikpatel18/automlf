@@ -19,23 +19,24 @@ if not deps:
 
 jobs = {j["id"]: j["name"] for j in guard(c.list_jobs)}
 name = {d["id"]: jobs.get(d["job_id"], d["api_key_prefix"]) for d in deps}
-st.html(
-    table(
-        ["Model from", "Status", "Requests", "Key starts with", "Created"],
-        (
-            [
-                name[d["id"]],
-                status(d["status"]),
-                f"{d['request_count']:,}",
-                d["api_key_prefix"],
-                ago(d["created_at"]),
-            ]
-            for d in deps
-        ),
-        numbers=(2,),
-        kind="wide",
+with st.container(key="paper"):
+    st.html(
+        table(
+            ["Model from", "Status", "Requests", "Key starts with", "Created"],
+            (
+                [
+                    name[d["id"]],
+                    status(d["status"]),
+                    f"{d['request_count']:,}",
+                    d["api_key_prefix"],
+                    ago(d["created_at"]),
+                ]
+                for d in deps
+            ),
+            numbers=(2,),
+            kind="wide",
+        )
     )
-)
 
 st.header("Manage a deployment")
 label = {

@@ -10,10 +10,9 @@ from automl_forge.ui.session import cached, go, guard, names, nice, page, requir
 
 page("Job Progress")
 c = require_login()
-st.title("Job progress")
-
 jobs = guard(c.list_jobs)
 if not jobs:
+    st.title("Job progress")
     st.info("No jobs yet.")
     go("New job", "pages/2_New_Job.py", "New Job", type="primary")
     st.stop()
@@ -21,9 +20,11 @@ if not jobs:
 ids = [j["id"] for j in jobs]
 label = {j["id"]: f"{j['name']} ({status_words(j['status']).lower()})" for j in jobs}
 current = st.session_state.get("job_id")
-pick = st.selectbox(
-    "Job", ids, index=ids.index(current) if current in ids else 0, format_func=label.get
-)
+with st.container(key="bar"):
+    st.title("Job progress")
+    pick = st.selectbox(
+        "Job", ids, index=ids.index(current) if current in ids else 0, format_func=label.get
+    )
 st.session_state["job_id"] = pick
 chosen = next(j for j in jobs if j["id"] == pick)
 active = chosen["status"] in ACTIVE
@@ -48,20 +49,28 @@ def live() -> None:
     stage_tracker.render(status, names(), nice(chosen["metric"]))
 
 
-if not active:
-    job = guard(c.get_job, pick)
-    if job["status"] in DONE:
-        if job["status"] == "partial_success":
-            st.warning("Some models failed; the others finished. The results say which.")
-        st.success(
-            f"Done in {duration_text(job['duration_seconds'])}. Best score: "
-            f"{score_text(job['best_score'])} ({nice(job['metric'])} on the test rows)."
-        )
-        go("Open results", "pages/5_Results.py", "Results", pick, key="to_results", type="primary")
-    else:
-        if job["status"] == "failed":
-            st.error(job["error"] or "The job failed.")
+with st.container(key="paper"):
+    if not active:
+        job = guard(c.get_job, pick)
+        if job["status"] in DONE:
+            if job["status"] == "partial_success":
+                st.warning("Some models failed; the others finished. The results say which.")
+            st.success(
+                f"Done in {duration_text(job['duration_seconds'])}. Best score: "
+                f"{score_text(job['best_score'])} ({nice(job['metric'])} on the test rows)."
+            )
+            go(
+                "Open results",
+                "pages/5_Results.py",
+                "Results",
+                pick,
+                key="to_results",
+                type="primary",
+            )
         else:
-            st.warning("This job was cancelled.")
-        go("Back to jobs", "pages/3_Jobs.py", "Jobs", key="to_jobs")
-st.fragment(run_every=2 if active else None)(live)()
+            if job["status"] == "failed":
+                st.error(job["error"] or "The job failed.")
+            else:
+                st.warning("This job was cancelled.")
+            go("Back to jobs", "pages/3_Jobs.py", "Jobs", key="to_jobs")
+    st.fragment(run_every=2 if active else None)(live)()

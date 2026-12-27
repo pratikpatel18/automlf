@@ -15,16 +15,18 @@ with st.container(key="bar"):
     st.title("Jobs")
     go("New job", "pages/2_New_Job.py", "New Job", type="primary")
 
-shown = st.selectbox(
-    "Show", ["all", *STATUSES], format_func=lambda s: "All jobs" if s == "all" else status_words(s)
-)
-jobs = guard(c.list_jobs, None if shown == "all" else shown)
-if not jobs:
-    st.info("No jobs here yet. Start one with **New job**.")
-    st.stop()
-
 many = st.session_state.setdefault("jobs_shown", PAGE)
-job_list.render(c, jobs[:many], {d["id"]: d["name"] for d in guard(c.list_datasets)})
+with st.container(key="paper"):
+    shown = st.selectbox(
+        "Show",
+        ["all", *STATUSES],
+        format_func=lambda s: "All jobs" if s == "all" else status_words(s),
+    )
+    jobs = guard(c.list_jobs, None if shown == "all" else shown)
+    if jobs:
+        job_list.render(c, jobs[:many], {d["id"]: d["name"] for d in guard(c.list_datasets)})
+    else:
+        st.info("No jobs here yet. Start one with **New job**.")
 if len(jobs) > many and st.button(f"Show {min(PAGE, len(jobs) - many)} more"):
     st.session_state["jobs_shown"] = many + PAGE
     st.rerun()

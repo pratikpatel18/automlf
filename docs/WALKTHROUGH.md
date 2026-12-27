@@ -44,7 +44,7 @@ Open `http://localhost:8501` and log in or register.
 
 After signing in, Home shows your latest jobs, each with the button that fits its status.
 
-Sidebar: Home, Datasets, New Job, Jobs, Job Progress, Results, Deployments, and Admin (admins only).
+The menu along the top (behind **Menu** on a phone): Home, Datasets, New Job, Jobs, Job Progress, Results, Deployments, and Admin (admins only).
 
 ### Step 2 · Upload
 **Datasets → Add a table** → `sample_data/telco_churn.csv` → name "Telco Churn" → **Upload**.

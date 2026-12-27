@@ -36,7 +36,7 @@ def page(title: str | None = None) -> None:
     here = (title or "Home").replace(" ", "_")
     style(
         f"{CSS} [data-testid='stSidebarNavLink'][href$='/{here}']"
-        " { --here: var(--ink); --here-paper: var(--paper); }"
+        " { --here: var(--pen); --here-paper: var(--paper); --here-hover: none; }"
     )
     message = st.session_state.pop("flash", None)
     if isinstance(message, ApiError):
@@ -107,7 +107,7 @@ def open_page(page: str, name: str, job_id: str | None = None) -> None:
     try:
         st.switch_page(page)
     except StreamlitAPIException:  # page not reachable (e.g. run on its own): tell the user
-        st.info(f"Open **{name}** in the sidebar.")
+        st.info(f"Open **{name}** in the menu.")
 
 
 def go(label: str, page: str, name: str, job_id: str | None = None, **button: Any) -> None:
@@ -139,7 +139,7 @@ def confirm(title: str, text: str, yes: str, no: str, action: Callable[[], Any],
 
 
 def require_login() -> ApiClient:
-    """Every page except Home starts here. Also draws the sidebar user box."""
+    """Every page except Home starts here. Also draws the user box in the menu."""
     c = client()
     if not c.logged_in:
         st.warning("Please sign in first.")

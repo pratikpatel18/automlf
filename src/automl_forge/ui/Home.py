@@ -73,23 +73,26 @@ if not client().logged_in:
 
 c = require_login()
 datasets = guard(c.list_datasets)
-st.title("Welcome back" if datasets else "Welcome")
 jobs = guard(c.list_jobs, limit=5)
 if not datasets:
-    st.markdown(
-        "1. **Add a table.** CSV, Excel or Parquet. To try it out, use `telco_churn.csv` from the "
-        "project's `sample_data` folder.\n"
-        "2. **Pick the column to predict** and check the plan. Everything starts on Auto.\n"
-        "3. **Run it.** You get ranked models, the reasons, and a ZIP to keep."
-    )
-    go("Add a table", "pages/1_Datasets.py", "Datasets", type="primary")
+    st.title("Welcome")
+    with st.container(key="paper"):
+        st.markdown(
+            "1. **Add a table.** CSV, Excel or Parquet. To try it out, use `telco_churn.csv` from "
+            "the project's `sample_data` folder.\n"
+            "2. **Pick the column to predict** and check the plan. Everything starts on Auto.\n"
+            "3. **Run it.** You get ranked models, the reasons, and a ZIP to keep."
+        )
+        go("Add a table", "pages/1_Datasets.py", "Datasets", type="primary")
     st.stop()
 
 with st.container(key="bar"):
+    st.title("Welcome back")
     go("New job", "pages/2_New_Job.py", "New Job", type="primary")
     go("Add a table", "pages/1_Datasets.py", "Datasets")
-st.header("Latest jobs")
-if jobs:
-    job_list.render(c, jobs, {d["id"]: d["name"] for d in datasets})
-else:
-    st.markdown("Nothing has run yet. Start with **New job**.")
+with st.container(key="paper"):
+    st.header("Latest jobs")
+    if jobs:
+        job_list.render(c, jobs, {d["id"]: d["name"] for d in datasets})
+    else:
+        st.markdown("Nothing has run yet. Start with **New job**.")

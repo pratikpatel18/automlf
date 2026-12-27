@@ -47,7 +47,7 @@ def main() -> int:
         settle(page)
 
         def go(link: str) -> None:
-            # pages keep the session only when reached from inside the app: use the sidebar links
+            # pages keep the session only when reached from inside the app: use the menu links
             page.get_by_role("link", name=link).first.click()
             settle(page, 2)
 
