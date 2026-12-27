@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoML Forge: AutoML that shows you the plan before it trains</title>
+<meta name="description" content="Upload a table, see what will happen to every column and why, change what you disagree with, and download a tested model. Free, MIT licensed, runs in Docker on your own computer.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AutoML that shows you the plan before it trains">
+<meta property="og:description" content="Upload a table, check every decision, change what you disagree with, and download a tested model.">
+<meta name="theme-color" content="#F2F4F7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' stroke='%231C2430' stroke-width='2'%3E%3Cpath fill='%23F9D2DB' d='M9 9h20v20H9z'/%3E%3Cpath fill='%23FBEC94' d='M6 6h20v20H6z'/%3E%3Cpath fill='%23fff' d='M3 3h20v20H3z'/%3E%3C/svg%3E">
+<style>
+/* One form, three sheets: white = the plan, yellow = the log, pink = the download.
+   Printed text is Auto. Pen (the dashboard's accent) is only for what a person decides or does. */
+@font-face { font-family: "Public Sans"; src: url(fonts/public-sans.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Plan Pen"; src: url(fonts/plan-pen.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  --ink: #1C2430; --soft: #4A5565; --rule: #CDD4DD;
+  --paper: #FFFFFF; --desk: #F2F4F7; --yellow: #FBEC94; --pink: #F9D2DB;
+  --pen: #1F5F8B; --pen-deep: #17486A;
+  --line: 1.5px solid var(--ink);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  --hand: 400 clamp(1.35rem, 7vw, 1.75rem)/1 "Plan Pen", "Segoe Print", cursive;
+  color-scheme: light;
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.55 "Public Sans", system-ui, sans-serif; }
+h1, h2, h3, p, dl, dd, ul, pre { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 5.5vw, 4.75rem); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; }
+h2 { font-size: clamp(1.8rem, 3.3vw, 2.75rem); font-weight: 750; line-height: 1.08; letter-spacing: -.025em; }
+h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.3; }
+p { max-width: 62ch; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+code, pre { font-family: var(--mono); font-size: .9375rem; }
+p code { white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 3px; }
+.wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(20px, 5vw, 64px); box-sizing: content-box; }
+.band { padding: clamp(64px, 9vw, 120px) 0; }
+.yellow { background: var(--yellow); }
+.pink { background: var(--pink); }
+.desk { background: var(--desk); }
+.soft { color: var(--soft); }
+.lead { margin-bottom: clamp(32px, 4.5vw, 52px); }
+.lead p { margin-top: 16px; }
+.skip { position: absolute; left: 16px; top: -60px; z-index: 1; background: var(--paper); padding: 12px 16px; }
+.skip:focus { top: 12px; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 22px; border: 1.5px solid var(--pen); border-radius: 4px; background: var(--pen); color: #fff; font: 650 1rem/1.2 "Public Sans", system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.button:hover { background: var(--pen-deep); border-color: var(--pen-deep); }
+.button:active { transform: translateY(1px); }
+.button.quiet { background: transparent; border-color: var(--ink); color: var(--ink); }
+.button.quiet:hover { background: var(--paper); }
+
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 80px; }
+.name { padding-block: 10px; font-size: 1.1875rem; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
+nav ul { display: flex; gap: 32px; }
+nav a { display: block; padding-block: 12px; font-weight: 500; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+
+.intro { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 28px 64px; align-items: end; padding-bottom: clamp(32px, 4vw, 48px); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+
+.hero { padding: clamp(28px, 4vw, 52px) 0 clamp(56px, 8vw, 104px); }
+
+/* the form */
+.stack { position: relative; z-index: 0; margin-right: 20px; }
+.stack::before, .stack::after { content: ""; position: absolute; z-index: -1; width: 60px; border: var(--line); }
+.stack::before { top: 10px; right: -10px; bottom: 100px; background: var(--yellow); }
+.stack::after { z-index: -2; top: 20px; right: -20px; bottom: 50px; background: var(--pink); }
+.sheet { background: var(--paper); border: var(--line); }
+.sheet-head, .sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 32px; padding: 14px 20px; }
+.sheet-head { align-items: baseline; border-bottom: var(--line); }
+.sheet-head h2 { font-size: 1.25rem; letter-spacing: -.015em; }
+.sheet-foot { border-top: var(--line); }
+.note { font: var(--hand); color: var(--pen); }
+.edge { display: flex; align-items: center; height: 50px; margin: 0 -10px 0 10px; padding-inline: 20px; border: var(--line); border-top: 0; background: var(--yellow); font-weight: 600; text-decoration: none; }
+.edge + .edge { margin: 0 -20px 0 20px; background: var(--pink); }
+.edge:hover { text-decoration: underline; }
+
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 20px; text-align: left; font-weight: 400; }
+thead th { font-size: .9375rem; font-weight: 600; color: var(--soft); }
+.plan tbody th { font-weight: 650; }
+.plan th, .plan td { height: 56px; padding-block: 0; line-height: 1.35; }
+.plan { table-layout: fixed; }
+.plan thead th { height: 42px; white-space: nowrap; }
+.plan th:nth-child(1) { width: 10rem; } .plan th:nth-child(2) { width: 13rem; } .plan th:nth-child(3) { width: 26.75rem; } .plan th:nth-child(4) { width: 7.5rem; }
+.plan tr > * + * { border-left: 1px solid var(--rule); }
+.plan tbody tr > * { border-top: 1px solid var(--rule); }
+.plan .cell { padding: 0; }
+.plan .found, .plan .why { color: var(--soft); }
+.choice { display: flex; align-items: center; gap: 14px; padding-inline: 20px; }
+.choice:hover { background: var(--desk); }
+.choice s { display: none; position: relative; flex: none; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.choice s::after { content: ""; position: absolute; inset: 0 -4px; background: var(--pen); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24' preserveAspectRatio='none'%3E%3Cpath d='M1 14C22 10 41 15 63 12s41-3 56 1' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+select { appearance: none; flex: 1; min-width: 0; height: 55px; margin-inline: -8px; padding: 0 30px 0 8px; border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%231C2430' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") right 10px center no-repeat; color: inherit; font: inherit; text-overflow: ellipsis; cursor: pointer; }
+select:focus-visible { outline-offset: -2px; }
+option { background: var(--paper); color: var(--ink); font: 400 1rem/1.5 "Public Sans", system-ui, sans-serif; }
+.pen { display: none; position: relative; font: var(--hand); color: var(--pen); }
+.pen::after, .user::after { content: ""; position: absolute; inset: -7px -14px -6px; background: var(--pen); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 38' preserveAspectRatio='none'%3E%3Cpath d='M45 4C27-1 5 6 3 19s19 17 36 15 30-9 28-18S41 1 22 6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.mine .print { display: none; }
+.mine .pen, .mine .choice s { display: inline-block; }
+.mine select { font: var(--hand); color: var(--pen); }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .mine .choice s::after { animation: write .25s ease-out both; }
+  .mine select { animation: write .35s .2s ease-out both; }
+  .mine .pen { animation: write .3s .45s ease-out both; }
+  @keyframes write { from { clip-path: inset(-8px 100% -8px -16px); } to { clip-path: inset(-8px -16px); } }
+}
+
+/* the menu */
+.menu dt, .menu dd { line-height: 1.35; }
+.menu > div { display: flex; align-items: baseline; gap: 8px; padding-block: 7px; }
+.menu dt { flex: 1 0 auto; display: flex; align-items: baseline; gap: 8px; max-width: 100%; font-weight: 600; }
+.menu dt::after { content: ""; flex: 1; min-width: 20px; border-bottom: 2px dotted var(--soft); }
+.menu dd { flex: 0 1 auto; max-width: 62%; text-align: right; }
+.presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 56px; margin-top: 20px; }
+.presets > div { flex-wrap: wrap; padding: 0; }
+.presets dt { font-size: 1.5rem; font-weight: 750; letter-spacing: -.02em; }
+.presets dd { font-size: 1.5rem; font-weight: 750; letter-spacing: -.02em; }
+.presets dd + dd { flex: 1 0 100%; max-width: none; font-size: 1.0625rem; font-weight: 400; line-height: 1.5; letter-spacing: 0; text-align: left; }
+.items { columns: 2; column-gap: 64px; margin: clamp(40px, 5vw, 64px) 0 -36px; }
+.items section { break-inside: avoid; padding-bottom: 36px; }
+.items h3 { padding-bottom: 6px; }
+
+/* the log */
+.log { font-family: var(--mono); font-size: .9375rem; }
+.log th, .log td { padding: 9px 16px 9px 0; vertical-align: top; line-height: 1.45; border-top: 1px solid rgb(28 36 48 / .22); }
+.log thead th { border-top: 0; font-size: inherit; color: inherit; }
+.log tr > :last-child { padding-right: 0; }
+.user { position: relative; color: var(--pen-deep); font-weight: 700; }
+.log .cut td { padding-block: 14px; border-block: var(--line); font: 600 1.0625rem "Public Sans", system-ui, sans-serif; line-height: 1.5; }
+
+/* results */
+.two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px 64px; }
+.figures th, .figures td { padding: 12px 24px 12px 0; border-top: 1px solid var(--rule); }
+.figures tr > :last-child { padding-right: 0; }
+.figures thead th { border-top: 0; vertical-align: bottom; line-height: 1.3; }
+.figures tbody tr:last-child > * { border-bottom: 1px solid var(--rule); }
+.figures .n { text-align: right; }
+.figures .first > * { font-weight: 700; }
+h3 + .soft { margin-top: 4px; }
+h3 ~ .figures, h3 ~ .bars { margin-top: 16px; }
+.bars li { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); align-items: center; gap: 4px 16px; padding-block: 9px; }
+.bars span { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.bars span::before { content: ""; width: calc((100% - 3.25rem) * var(--share)); height: 16px; border-radius: 0 4px 4px 0; background: var(--ink); }
+
+.benchmarks { margin-top: clamp(56px, 7vw, 88px); }
+
+/* the download */
+.wider-left { grid-template-columns: minmax(0, 6fr) minmax(0, 5.3fr); }
+.wider-right { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+.files > div { display: grid; grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr); gap: 0 20px; padding: 9px 0; border-top: 1px solid rgb(28 36 48 / .2); }
+.files dt { font: 600 .9375rem/1.6 var(--mono); overflow-wrap: anywhere; }
+.slip { padding: 20px; background: var(--paper); border: var(--line); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.slip b { color: var(--pen); }
+.aside > * + * { margin-top: 12px; }
+.aside > * + h3 { margin-top: 36px; }
+
+/* run it */
+.facts > div { padding: 14px 0; border-top: 1px solid var(--rule); }
+.facts dt { font-weight: 700; }
+.steps { margin: 0; padding-left: 1.75rem; }
+.steps li + li { margin-top: 32px; }
+.steps li::marker { font-size: 1.1875rem; font-weight: 700; }
+.steps li > * + * { margin-top: 12px; }
+.terminal { position: relative; padding: 28px 24px; border-radius: 4px; background: var(--ink); color: #fff; }
+.terminal pre { line-height: 1.75; overflow-x: auto; }
+.terminal .button { position: absolute; top: 16px; right: 16px; min-height: 44px; min-width: 88px; padding-inline: 16px; border-color: rgb(255 255 255 / .5); color: #fff; }
+.terminal .button:hover { background: rgb(255 255 255 / .12); }
+.terminal :focus-visible { outline-color: #fff; }
+
+footer { border-top: 1px solid var(--rule); background: var(--desk); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; padding-block: 36px; }
+footer ul { display: flex; flex-wrap: wrap; gap: 0 28px; }
+footer li a { display: block; padding-block: 10px; }
+
+@media (max-width: 1240px) {
+  .plan thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan tr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) 5.5rem; grid-template-areas: "name plan by" "found why why"; gap: 2px 20px; padding: 10px 20px 14px; }
+  .plan tbody tr { border-top: 1px solid var(--rule); }
+  .plan tr > * + *, .plan tbody tr > * { border: 0; }
+  .plan th, .plan td { display: block; height: auto; padding: 0; align-self: center; }
+  .plan th { grid-area: name; } .plan .found { grid-area: found; align-self: start; } .plan .cell { grid-area: plan; } .plan .by { grid-area: by; text-align: right; } .plan .why { grid-area: why; }
+  .plan .found, .plan .why { margin-top: 4px; }
+  .mine .pen { margin-right: 10px; }
+  .choice { flex-wrap: wrap; gap: 0 14px; padding-inline: 12px; border: 1px solid var(--rule); }
+  .mine .choice s { margin-block: 8px; }
+  .mine select { flex-basis: auto; }
+  select { height: 46px; }
+  .terminal { padding-top: 76px; }
+}
+@media (max-width: 1080px) { .intro { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  nav { display: none; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .presets { grid-template-columns: minmax(0, 1fr); }
+  .items { columns: 1; }
+  .log thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .log tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 12px; padding-block: 9px; border-top: 1px solid rgb(28 36 48 / .22); }
+  .log th, .log td { display: block; padding: 0; border: 0; }
+  .log .stage { display: none; }
+  .log .action { font-weight: 700; }
+  .log .why { grid-column: 1 / -1; }
+  .log .cut { display: block; border-block: var(--line); }
+  .log .cut td { border: 0; padding-block: 6px; }
+}
+@media (max-width: 700px) {
+  .stack { margin-right: 10px; }
+  .stack::before { right: -5px; } .stack::after { right: -10px; }
+  .edge { margin: 0 -5px 0 5px; padding-inline: 16px; } .edge + .edge { margin: 0 -10px 0 10px; }
+  .sheet-head, .sheet-foot { padding-inline: 16px; }
+  .plan tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name by" "found found" "plan plan" "why why"; padding: 16px; }
+  .plan .cell { margin-block: 8px 4px; }
+  .plan .found { margin-top: 0; }
+  .menu > div { display: block; } .menu dt { display: block; } .menu dt::after { content: none; } .menu dd { max-width: none; text-align: left; }
+  .presets > div { display: flex; } .presets dt { display: flex; } .presets dt::after { content: ""; }
+  .wide { display: none; }
+  .figures th, .figures td { padding-right: 14px; }
+  .benchmarks tr > :nth-last-child(2) { padding-right: 0; }
+  .bars li { grid-template-columns: minmax(0, 1fr); }
+  .files > div { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="desk">
+  <div class="wrap">
+    <a class="name" href="#main">AutoML Forge</a>
+    <nav aria-label="On this page">
+      <ul>
+        <li><a href="#options">Options</a></li>
+        <li><a href="#log">The log</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#download">Download</a></li>
+        <li><a href="https://github.com/pratikpatel18/automlf">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="hero desk"><div class="wrap">
+  <div class="intro">
+    <h1>AutoML that shows you the plan before it trains</h1>
+    <div>
+      <p>Upload a table and pick the column to predict. AutoML Forge tells you what it will do to every column, and why. Change what you disagree with, run it, and download a tested model.</p>
+      <div class="actions">
+        <a class="button" href="#run">Run it locally</a>
+        <a class="button quiet" href="https://github.com/pratikpatel18/automlf">View the code</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Plan for telco_churn.csv</h2>
+        <p>7,043 customers, 21 columns. Predict: <b>Churn</b></p>
+        <p class="note">change any of these</p>
+      </div>
+      <table class="plan">
+        <thead><tr><th>Column</th><th>What we found</th><th>What will happen</th><th>Decided by</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row">customerID</th><td class="found">All different</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">Drop it</s><select name="customerID" aria-label="Plan for customerID">
+              <option value="">Drop it</option><option value="type:categorical">Keep as a category</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">It looks like an ID</span><span class="yours" hidden>Your choice wins over Auto</span></td>
+          </tr>
+          <tr class="mine">
+            <th scope="row">gender</th><td class="found">2 values</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">One-hot encode</s><select name="gender" aria-label="Plan for gender">
+              <option value="">One-hot encode</option><option value="encoding:target">Target encode</option><option value="type:exclude" selected>Leave it out</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">Under the limit of 15 values</span><span class="yours">Your choice wins over Auto</span></td>
+          </tr>
+          <tr>
+            <th scope="row">SeniorCitizen</th><td class="found">0 or 1</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">Read as yes or no</s><select name="SeniorCitizen" aria-label="Plan for SeniorCitizen">
+              <option value="">Read as yes or no</option><option value="type:categorical">Read as a category</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">Two values, so it is a flag</span><span class="yours" hidden>Your choice wins over Auto</span></td>
+          </tr>
+          <tr>
+            <th scope="row">tenure</th><td class="found">73 values, no blanks</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">Use as it is</s><select name="tenure" aria-label="Plan for tenure">
+              <option value="">Use as it is</option><option value="outliers:iqr_cap">Cap outliers by IQR</option><option value="outliers:zscore_cap">Cap outliers by z-score</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">No blanks, no outliers</span><span class="yours" hidden>Your choice wins over Auto</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Contract</th><td class="found">3 values</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">One-hot encode</s><select name="Contract" aria-label="Plan for Contract">
+              <option value="">One-hot encode</option><option value="encoding:ordinal">Ordinal encode</option><option value="encoding:target">Target encode</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">Under the limit of 15 values</span><span class="yours" hidden>Your choice wins over Auto</span></td>
+          </tr>
+          <tr>
+            <th scope="row">TotalCharges</th><td class="found">11 blanks</td>
+            <td class="cell"><div class="choice"><s aria-hidden="true">Fill with the mean</s><select name="TotalCharges" aria-label="Plan for TotalCharges">
+              <option value="">Fill with the mean</option><option value="imputation:median">Fill with the median</option><option value="imputation:most_frequent">Fill with the mode</option><option value="imputation:constant_zero">Fill with zero</option><option value="imputation:knn">Use similar rows</option></select></div></td>
+            <td class="by"><span class="print">Auto</span><span class="pen">You</span></td>
+            <td class="why"><span class="print">Skew is under the limit of 1</span><span class="yours" hidden>Your choice wins over Auto</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="sheet-foot">
+        <p class="soft">The other 14 columns are on Auto.</p>
+        <p id="tally" role="status">You decided 1 of 20 columns. Auto decided the other 19.</p>
+      </div>
+    </div>
+    <a class="edge" href="#log">Sheet 2: the decision log</a>
+    <a class="edge" href="#download">Sheet 3: the ZIP you keep</a>
+  </div>
+</div></div>
+
+<section id="options" class="band"><div class="wrap">
+  <div class="lead">
+    <h2>Leave it on Auto, or choose every step</h2>
+    <p>The app calls this the Menu Card. Every option starts on Auto or a safe default, so your first run only needs the column to predict. If choices disagree, the most specific one wins: one column, then the whole table, then Auto.</p>
+  </div>
+
+  <h3>Start from a preset</h3>
+  <p class="soft">The time is a budget for the whole run, not a hard limit.</p>
+  <dl class="menu presets">
+    <div><dt>Quick</dt><dd>2 min</dd><dd class="soft">Three models on their default settings, with 3-fold cross-validation.</dd></div>
+    <div><dt>Balanced</dt><dd>10 min</dd><dd class="soft">The default. Four models tuned with Optuna, with 5-fold cross-validation.</dd></div>
+    <div><dt>Thorough</dt><dd>30 min</dd><dd class="soft">Every model that fits the task, tuned with Optuna. Explains the top three.</dd></div>
+  </dl>
+
+  <div class="items">
+    <section><h3>Cleaning</h3><dl class="menu">
+      <div><dt>Placeholders such as NA or ?</dt><dd>make blank, keep</dd></div>
+      <div><dt>Numbers stored as text</dt><dd>convert, keep</dd></div>
+      <div><dt>Duplicate rows</dt><dd>remove, keep</dd></div>
+      <div><dt>ID columns</dt><dd>drop, keep</dd></div>
+      <div><dt>Dates</dt><dd>split into parts, drop</dd></div>
+      <div><dt>Columns that leak the answer</dt><dd>drop, warn</dd></div>
+    </dl></section>
+    <section><h3>Modelling</h3><dl class="menu">
+      <div><dt>Models</dt><dd>14, from logistic regression to XGBoost</dd></div>
+      <div><dt>Time budget</dt><dd>1 to 60 minutes</dd></div>
+      <div><dt>Cross-validation</dt><dd>3, 5 or 10 folds</dd></div>
+      <div><dt>Ranking metric</dt><dd>17, including ROC AUC, F1 and RMSE</dd></div>
+    </dl></section>
+    <section><h3>Preprocessing</h3><dl class="menu">
+      <div><dt>Blank numbers</dt><dd>mean, median, most common, zero, KNN</dd></div>
+      <div><dt>Blank categories</dt><dd>most common, own level</dd></div>
+      <div><dt>Outliers</dt><dd>cap by IQR, cap by z-score, leave</dd></div>
+      <div><dt>Scaling</dt><dd>standard, min-max, robust, none</dd></div>
+      <div><dt>Categories</dt><dd>one-hot, ordinal, target encoding</dd></div>
+      <div><dt>Uneven classes</dt><dd>class weights, SMOTE, undersampling</dd></div>
+    </dl></section>
+    <section><h3>Output</h3><dl class="menu">
+      <div><dt>Explanations (SHAP)</dt><dd>best model, top three, off</dd></div>
+      <div><dt>Report</dt><dd>PDF, HTML</dd></div>
+      <div><dt>Cleaned data in the ZIP</dt><dd>include, leave out</dd></div>
+      <div><dt>Models in the ZIP</dt><dd>the best, all</dd></div>
+    </dl></section>
+  </div>
+</div></section>
+
+<section id="log" class="band yellow"><div class="wrap">
+  <div class="lead">
+    <h2>Every change to your data has an owner and a reason</h2>
+    <p>The log is written while the job runs. <b>user</b> is you, <b>auto</b> is a documented rule and <b>system</b> is a step that always runs. This sheet follows the plan above, so your choices show up here too.</p>
+  </div>
+  <!-- data-if: the row shows only while every column=choice pair matches the plan ("|" = or, empty = Auto) -->
+  <table class="log">
+    <thead><tr><th class="stage">stage</th><th>action</th><th>column</th><th>decided_by</th><th>reason</th></tr></thead>
+    <tbody>
+      <tr><td class="stage">load</td><td class="action">downcast</td><td></td><td>system</td><td class="why">Downcast 2 integer columns</td></tr>
+      <tr data-if="customerID=type:categorical" hidden><td class="stage">clean</td><td class="action">set_type</td><td>customerID</td><td><b class="user">user</b></td><td class="why">Column override: categorical</td></tr>
+      <tr data-if="gender=type:exclude"><td class="stage">clean</td><td class="action">drop_column</td><td>gender</td><td><b class="user">user</b></td><td class="why">Column override: exclude</td></tr>
+      <tr data-if="SeniorCitizen=type:categorical" hidden><td class="stage">clean</td><td class="action">set_type</td><td>SeniorCitizen</td><td><b class="user">user</b></td><td class="why">Column override: categorical</td></tr>
+      <tr><td class="stage">clean</td><td class="action">normalize_missing</td><td>TotalCharges</td><td>auto</td><td class="why">11 placeholder values (blank) → missing</td></tr>
+      <tr><td class="stage">clean</td><td class="action">coerce_numeric</td><td>TotalCharges</td><td>auto</td><td class="why">100.0% of values parse as numbers</td></tr>
+      <tr data-if="customerID="><td class="stage">clean</td><td class="action">drop_column</td><td>customerID</td><td>auto</td><td class="why">ID-like: unique for every row</td></tr>
+      <tr data-if="customerID=type:categorical" hidden><td class="stage">clean</td><td class="action">keep_column</td><td>customerID</td><td><b class="user">user</b></td><td class="why">Kept: user override (would drop: ID-like: unique for every row)</td></tr>
+      <tr data-if="customerID= gender=type:exclude"><td class="stage">clean</td><td class="action">drop_duplicates</td><td></td><td>auto</td><td class="why">Removed 41 duplicate rows</td></tr>
+      <tr data-if="customerID= gender=|encoding:target" hidden><td class="stage">clean</td><td class="action">drop_duplicates</td><td></td><td>auto</td><td class="why">Removed 22 duplicate rows</td></tr>
+      <tr data-if="customerID= gender=type:exclude"><td class="stage">split</td><td class="action">split</td><td></td><td>system</td><td class="why">5,601 / 1,401, stratified, seed 42</td></tr>
+      <tr data-if="customerID= gender=|encoding:target" hidden><td class="stage">split</td><td class="action">split</td><td></td><td>system</td><td class="why">5,616 / 1,405, stratified, seed 42</td></tr>
+      <tr data-if="customerID=type:categorical" hidden><td class="stage">split</td><td class="action">split</td><td></td><td>system</td><td class="why">5,634 / 1,409, stratified, seed 42</td></tr>
+      <tr class="cut"><td colspan="5">The test rows are now set aside. Everything below is learned from the training rows only.</td></tr>
+      <tr data-if="customerID=type:categorical" hidden><td class="stage">preprocess</td><td class="action">encode_target</td><td>customerID</td><td>auto</td><td class="why">5634 levels &gt; 15</td></tr>
+      <tr data-if="gender=" hidden><td class="stage">preprocess</td><td class="action">encode_onehot</td><td>gender</td><td>auto</td><td class="why">2 levels ≤ 15</td></tr>
+      <tr data-if="gender=encoding:target" hidden><td class="stage">preprocess</td><td class="action">encode_target</td><td>gender</td><td><b class="user">user</b></td><td class="why">Column override: target</td></tr>
+      <tr data-if="SeniorCitizen=type:categorical" hidden><td class="stage">preprocess</td><td class="action">encode_onehot</td><td>SeniorCitizen</td><td>auto</td><td class="why">2 levels ≤ 15</td></tr>
+      <tr data-if="Contract="><td class="stage">preprocess</td><td class="action">encode_onehot</td><td>Contract</td><td>auto</td><td class="why">3 levels ≤ 15</td></tr>
+      <tr data-if="Contract=encoding:ordinal" hidden><td class="stage">preprocess</td><td class="action">encode_ordinal</td><td>Contract</td><td><b class="user">user</b></td><td class="why">Column override: ordinal</td></tr>
+      <tr data-if="Contract=encoding:target" hidden><td class="stage">preprocess</td><td class="action">encode_target</td><td>Contract</td><td><b class="user">user</b></td><td class="why">Column override: target</td></tr>
+      <tr data-if="TotalCharges= customerID= gender=type:exclude"><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td>auto</td><td class="why">|skew| 0.94 ≤ 1</td></tr>
+      <tr data-if="TotalCharges= customerID= gender=|encoding:target" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td>auto</td><td class="why">|skew| 0.95 ≤ 1</td></tr>
+      <tr data-if="TotalCharges= customerID=type:categorical" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td>auto</td><td class="why">|skew| 0.95 ≤ 1</td></tr>
+      <tr data-if="TotalCharges=imputation:median" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td><b class="user">user</b></td><td class="why">Column override: median</td></tr>
+      <tr data-if="TotalCharges=imputation:most_frequent" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td><b class="user">user</b></td><td class="why">Column override: most_frequent</td></tr>
+      <tr data-if="TotalCharges=imputation:constant_zero" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td><b class="user">user</b></td><td class="why">Column override: constant_zero</td></tr>
+      <tr data-if="TotalCharges=imputation:knn" hidden><td class="stage">preprocess</td><td class="action">impute</td><td>TotalCharges</td><td><b class="user">user</b></td><td class="why">Column override: knn</td></tr>
+      <tr><td class="stage">preprocess</td><td class="action">scale</td><td></td><td>auto</td><td class="why">logistic_regression is scale-sensitive</td></tr>
+      <tr data-if="tenure=outliers:iqr_cap" hidden><td class="stage">preprocess</td><td class="action">cap_outliers</td><td>tenure</td><td><b class="user">user</b></td><td class="why">Column override: iqr_cap</td></tr>
+      <tr data-if="tenure=outliers:zscore_cap" hidden><td class="stage">preprocess</td><td class="action">cap_outliers</td><td>tenure</td><td><b class="user">user</b></td><td class="why">Column override: zscore_cap</td></tr>
+      <tr><td class="stage">preprocess</td><td class="action">scale</td><td></td><td>auto</td><td class="why">xgboost does not need scaling</td></tr>
+      <tr><td class="stage">preprocess</td><td class="action">imbalance</td><td></td><td>auto</td><td class="why">Ratio 0.36 ≥ 0.2 → no resampling</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top: 24px">These lines are part of the log. The full file is in every ZIP as <code>cleaning_audit_log.json</code>.</p>
+</div></section>
+
+<section id="results" class="band"><div class="wrap">
+  <div class="lead">
+    <h2>The test set never picks the winner</h2>
+    <p>Models are ranked by cross-validation on the training rows. The test score is measured once, at the end, so it stays an honest estimate. In this run LightGBM did slightly better on the test rows and still came second.</p>
+  </div>
+  <div class="two">
+    <div>
+      <h3>Leaderboard</h3>
+      <p class="soft">A real run of the plan as first shown: gender left out, the rest on Auto. ROC AUC, where 0.5 is guessing and 1 is perfect.</p>
+      <table class="figures">
+        <thead><tr><th>Model</th><th class="n">Cross-validation</th><th class="n">Test</th></tr></thead>
+        <tbody>
+          <tr class="first"><th scope="row">XGBoost</th><td class="n">0.8487<span class="wide"> ± 0.0129</span></td><td class="n">0.8519</td></tr>
+          <tr><th scope="row">LightGBM</th><td class="n">0.8486<span class="wide"> ± 0.0123</span></td><td class="n">0.8527</td></tr>
+          <tr><th scope="row">Random Forest</th><td class="n">0.8441<span class="wide"> ± 0.0116</span></td><td class="n">0.8513</td></tr>
+          <tr><th scope="row">Logistic Regression</th><td class="n">0.8440<span class="wide"> ± 0.0131</span></td><td class="n">0.8490</td></tr>
+          <tr class="soft"><th scope="row">No model</th><td class="n">not ranked</td><td class="n">0.5000</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>What the winner relies on</h3>
+      <p class="soft">Average effect of each value on the prediction (mean absolute SHAP value, in log-odds).</p>
+      <ul class="bars">
+        <li>Contract: month-to-month <span style="--share: 1">0.57</span></li>
+        <li>tenure <span style="--share: .587">0.33</span></li>
+        <li>InternetService: fiber optic <span style="--share: .399">0.23</span></li>
+        <li>OnlineSecurity: no <span style="--share: .399">0.23</span></li>
+        <li>MonthlyCharges <span style="--share: .322">0.18</span></li>
+      </ul>
+      <p style="margin-top: 20px">Leaving gender out cost almost nothing: 0.849 in cross-validation, against 0.850 with every column on Auto.</p>
+    </div>
+  </div>
+  <div class="benchmarks">
+    <h3>Five public datasets, everything on Auto</h3>
+    <p class="soft">Balanced preset with a 5-minute budget. Scores are on test rows. <a href="https://github.com/pratikpatel18/automlf/blob/main/docs/BENCHMARKS.md" style="white-space: nowrap">How we measured</a></p>
+    <table class="figures">
+      <thead><tr><th>Dataset</th><th class="wide">Winner</th><th class="n">No model</th><th class="n">Score</th><th class="n wide">Whole run</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Adult Income<br><span class="soft">ROC AUC</span></th><td class="wide">LightGBM</td><td class="n">0.500</td><td class="n">0.933</td><td class="n wide">5 min 21 s</td></tr>
+        <tr><th scope="row">Titanic<br><span class="soft">ROC AUC</span></th><td class="wide">XGBoost</td><td class="n">0.500</td><td class="n">0.857</td><td class="n wide">2 min 35 s</td></tr>
+        <tr><th scope="row">Telco Churn<br><span class="soft">ROC AUC</span></th><td class="wide">LightGBM</td><td class="n">0.500</td><td class="n">0.844</td><td class="n wide">4 min 6 s</td></tr>
+        <tr><th scope="row">House Prices<br><span class="soft">RMSE in dollars, lower is better</span></th><td class="wide">LightGBM</td><td class="n">87,619</td><td class="n">28,999</td><td class="n wide">6 min 28 s</td></tr>
+        <tr><th scope="row">Wine Quality<br><span class="soft">F1 macro over 7 classes</span></th><td class="wide">Random Forest</td><td class="n">0.087</td><td class="n">0.286</td><td class="n wide">5 min 7 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<section id="download" class="band pink"><div class="wrap">
+  <div class="lead">
+    <h2>Keep the whole run, not only the model</h2>
+    <p>Every run becomes one ZIP. Before you can download it, the app runs the prediction script inside it on five rows. If that fails, the job says so instead of giving you a broken file.</p>
+  </div>
+  <div class="two wider-left">
+    <dl class="files">
+      <div><dt>model/best_pipeline.joblib</dt><dd>Preprocessing and model in one file</dd></div>
+      <div><dt>inference/predict.py</dt><dd>Predicts new rows from the command line</dd></div>
+      <div><dt>inference/app.py</dt><dd>A prediction server with a Dockerfile</dd></div>
+      <div><dt>reports/final_report.pdf</dt><dd>Data, decisions, scores and charts</dd></div>
+      <div><dt>reports/eda_report.html</dt><dd>Charts and statistical tests for your data</dd></div>
+      <div><dt>reports/leaderboard.csv</dt><dd>Every model and every metric</dd></div>
+      <div><dt>data/cleaned_dataset.csv</dt><dd>Your data after cleaning</dd></div>
+      <div><dt>notebook.ipynb</dt><dd>The run as a Jupyter notebook</dd></div>
+      <div><dt>config.yaml</dt><dd>Every setting, to repeat the run</dd></div>
+    </dl>
+    <div class="aside">
+      <h3>Your choices, saved in config.yaml</h3>
+      <pre class="slip"><code>target: Churn
+column_overrides:<b id="overrides">
+  gender:
+    type: exclude</b></code></pre>
+      <h3>Predict new rows</h3>
+      <pre class="slip"><code>python predict.py --input new.csv --output preds.csv</code></pre>
+      <h3>Or call it over HTTP</h3>
+      <p>Start the optional model server and deploy the best model from the Results page. You get an endpoint, an API key and a drift report that compares new requests with the training data.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="run" class="band desk"><div class="wrap">
+  <div class="lead">
+    <h2>Run it on your own computer</h2>
+    <p>Everything runs in Docker, so your dataset stays on your machine.</p>
+  </div>
+  <div class="two wider-right">
+    <dl class="facts">
+      <div><dt>You need</dt><dd>Git and Docker Desktop, with 8 GB of memory and 4 CPUs for Docker</dd></div>
+      <div><dt>It reads</dt><dd>CSV, Excel and Parquet, up to 200 MB, 1,000,000 rows and 500 columns</dd></div>
+      <div><dt>It predicts</dt><dd>Yes or no, one of up to 50 classes, or a number</dd></div>
+      <div><dt>It is not for</dt><dd>Images, audio, free text or time series</dd></div>
+    </dl>
+    <ol class="steps">
+      <li>
+        <h3 id="get">Get the code</h3>
+        <div class="terminal">
+          <button class="button quiet" type="button" aria-live="polite" aria-describedby="get" hidden>Copy</button>
+          <pre tabindex="0"><code>git clone https://github.com/pratikpatel18/automlf.git
+cd automlf
+cp .env.example .env</code></pre>
+        </div>
+      </li>
+      <li>
+        <h3>Set your passwords</h3>
+        <p>Open <code>.env</code> and replace every <code>change-me</code> value. Do this before the first start, because the database keeps the passwords it was created with.</p>
+      </li>
+      <li>
+        <h3 id="start">Start it</h3>
+        <div class="terminal">
+          <button class="button quiet" type="button" aria-live="polite" aria-describedby="start" hidden>Copy</button>
+          <pre tabindex="0"><code>docker compose up -d --build
+docker compose exec api alembic upgrade head
+docker compose exec worker python -m automl_forge.orchestration.deploy</code></pre>
+        </div>
+        <p>Then open <code>http://localhost:8501</code> and create an account.</p>
+      </li>
+    </ol>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>AutoML Forge is a final-year B.Tech project in Computer Science (AI/ML) by Pratik Patel.</p>
+  <ul>
+    <li><a href="#options">Options</a></li>
+    <li><a href="#log">The log</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#download">Download</a></li>
+    <li><a href="https://github.com/pratikpatel18/automlf">GitHub</a></li>
+    <li><a href="https://github.com/pratikpatel18/automlf/tree/main/docs">Documentation</a></li>
+    <li><a href="https://github.com/pratikpatel18/automlf/blob/main/LICENSE">MIT License</a></li>
+  </ul>
+</div></footer>
+
+<script>
+const selects = document.querySelectorAll('.plan select')
+const choice = {}
+
+function sync() {
+  for (const select of selects) {
+    choice[select.name] = select.value
+    const row = select.closest('tr'), mine = select.value !== ''
+    row.classList.toggle('mine', mine)
+    row.querySelector('.yours').hidden = !mine
+  }
+  for (const row of document.querySelectorAll('[data-if]')) {
+    row.hidden = !row.dataset.if.split(' ').every(rule => {
+      const [column, allowed] = rule.split('=')
+      return allowed.split('|').includes(choice[column])
+    })
+  }
+  const mine = Object.entries(choice).filter(([, value]) => value)
+  document.getElementById('overrides').textContent =
+    mine.map(([column, value]) => `\n  ${column}:\n    ${value.replace(':', ': ')}`).join('') || ' {}'
+  document.getElementById('tally').textContent =
+    `You decided ${mine.length} of 20 columns. Auto decided the other ${20 - mine.length}.`
+}
+for (const select of selects) select.addEventListener('change', sync)
+sync() // a browser may restore earlier choices after a reload
+
+// the small-screen layout changes `display`, which can hide table semantics from screen readers
+for (const [selector, role] of [['table', 'table'], ['thead, tbody', 'rowgroup'], ['tr', 'row'], ['td', 'cell'], ['thead th', 'columnheader'], ['tbody th', 'rowheader']])
+  for (const el of document.querySelectorAll(selector)) el.setAttribute('role', role)
+
+for (const button of document.querySelectorAll('.terminal button')) {
+  const commands = button.nextElementSibling
+  button.hidden = false
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(commands.textContent)
+      button.textContent = 'Copied'
+    } catch { // no clipboard access: select the text instead
+      getSelection().selectAllChildren(commands)
+      button.textContent = 'Text selected'
+    }
+    setTimeout(() => { button.textContent = 'Copy' }, 2500)
+  })
+}
+</script>
+</body>
+</html>
