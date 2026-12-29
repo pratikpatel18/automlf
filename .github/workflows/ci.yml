@@ -15,6 +15,8 @@ jobs:
       - run: pip install -e .
       - run: ruff check . && ruff format --check .
       - run: mypy
-      - run: pytest -m "not integration and not e2e and not slow" --cov --cov-fail-under=0
+      - run: pytest -m "not integration and not slow" --cov --cov-fail-under=80
+      - name: coverage of the ML core
+        run: coverage report --include="src/automl_forge/core/*" --fail-under=90
       - name: leakage suite (blocking)
         run: pytest -m leakage

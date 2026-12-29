@@ -52,6 +52,14 @@ def test_each_explainer_kind_runs_and_writes_its_outputs(trained, tmp_path, algo
     assert {"global_bar", "beeswarm"} <= {p.stem for p in (folder / "plots").glob("*.png")}
 
 
+def test_a_model_trained_with_smote_gets_shap_too(tmp_path):
+    """The resampler sits in the pipeline before the model, but acts in training only."""
+    plugins, prep, data = setup("binary", algos=("xgboost",), imbalance="smote")
+    results = [run(plugins[0], prep, data, "binary", out_dir=tmp_path / "models")]
+    (ex,) = go((results, data), tmp_path, order=["xgboost"]).explanations
+    assert ex.method == "shap_tree"
+
+
 def test_feature_names_match_the_pipeline(trained, tmp_path):
     results, (_, _, Xte, _) = trained
     r = next(r for r in results if r.algorithm == "random_forest")

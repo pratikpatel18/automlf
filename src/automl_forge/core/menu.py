@@ -16,6 +16,7 @@ from automl_forge.core import metrics, registry
 from automl_forge.core.job_config import PRESETS, JobConfig, preset_algorithms
 from automl_forge.core.processing import registry as options
 from automl_forge.core.processing.registry import ProcessingOption
+from automl_forge.core.schemas import ColumnOverride
 
 AUTO_HELP = {
     "numeric_imputation": "Median if skewed (|skew| > 1), otherwise mean",
@@ -30,7 +31,10 @@ STEP = {"method": "feature_selection"}  # menu field -> processing-option step n
 TEXT = {  # option path -> (label, what it does); a new option without one shows its key
     "task_type": ("Kind of prediction", "Auto-detect reads it from the target column."),
     "data.exclude_columns": ("Leave out these columns", "They go before anything else happens."),
-    "data.sample_rows": ("Use only this many rows", "A random sample. Empty means every row."),
+    "data.sample_rows": (
+        "Use only this many rows",
+        "A random sample; every class keeps its share. Empty means every row.",
+    ),
     "data.seed": ("Random seed", "The same number gives the same split and the same result."),
     "cleaning.drop_duplicates": ("Remove duplicate rows", "Only rows that match exactly."),
     "cleaning.normalize_missing_tokens": (
@@ -117,7 +121,8 @@ TEXT = {  # option path -> (label, what it does); a new option without one shows
     "output.report_formats": ("Report formats", ""),
     "output.include_cleaned_data": (
         "Put the cleaned data in the ZIP",
-        "Turn this off for sensitive data.",
+        "Off for sensitive data: it also leaves out the data report. KNN and SVM models keep "
+        "training rows inside the model, so do not pick those then.",
     ),
     "output.include_eda_report": ("Put the data report in the ZIP", ""),
     "output.models": ("Models in the ZIP", ""),
@@ -356,17 +361,8 @@ def build_menu(
             {"key": k, "title": title, "fields": by_section[k]} for k, title, _ in SECTIONS
         ],
         "column_overrides": {
-            "type": ["numeric", "categorical", "boolean", "datetime", "exclude"],
-            "imputation": [
-                "mean",
-                "median",
-                "most_frequent",
-                "constant_zero",
-                "knn",
-                "constant_missing",
-            ],
-            "encoding": ["onehot", "ordinal", "target"],
-            "outliers": ["none", "iqr_cap", "zscore_cap"],
+            name: list(get_args(_unwrap(info.annotation)))
+            for name, info in ColumnOverride.model_fields.items()
         },
     }
 

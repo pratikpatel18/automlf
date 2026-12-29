@@ -82,7 +82,10 @@ def describe(s: Step) -> str:
     if action == "drop_column" and s["decided_by"] == "user":
         return "Leave it out"
     words = WORDS.get(action, action.replace("_", " ").capitalize())
-    return words if isinstance(words, str) else words.get(s.get("detail") or "", words[""])
+    if isinstance(words, str):
+        return words
+    detail = s.get("detail") or ""  # an option added in one file has no words here yet
+    return words.get(detail) or f"{words['']}: {detail.replace('_', ' ')}"
 
 
 def warning_text(w: dict[str, Any]) -> str:

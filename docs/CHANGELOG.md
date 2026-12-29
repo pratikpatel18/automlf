@@ -57,7 +57,41 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 - Phase 4 — encoding detection is UTF-8 else cp1252 instead of charset-normalizer (it guessed wrong code pages on short samples; dependency dropped).
 - Phase 1 — MinIO images switched to `chainguard/minio` + `mc` copied from `chainguard/minio-client`; MLflow image pins `sqlalchemy<2.1` (2.1 breaks MLflow 2.17).
 
+### Fixed
+- **Exported and deployed models gave wrong predictions without an error for some columns.** `predict.py` now reads new rows exactly like training did. Affected were: a 0/1 column set to Categorical (accuracy 0.93 fell to 0.49 in a test), a category called "None", day-first dates and dates with a time zone, codes such as `00501`, numbers with a placeholder such as `?`, headers with spaces and files separated by `;`. A value that is not the number or date its column needs now gives a warning. **Models exported or deployed before this keep the old behaviour: run those jobs again.**
+- A table with a date column and a column named like one of its parts (`joined` and `joined_month`) crashed the job. Its own column now stays.
+- `predict.py` could not read CSV files saved by an older Excel (cp1252), although the upload accepts them, and took the wrong separator when the header had many commas.
+- `predict.py` crashed on the ZIP's own `cleaned_dataset.csv` when the table had a date column. The Docker commands of WALKTHROUGH.md step 6 now match the ZIP's `Dockerfile`.
+- With `missing_indicators = on`, prediction failed when a column without gaps in training had one later.
+- A job whose number target held a placeholder such as `?` failed at the `package` stage.
+- A new processing option is one file, as documented: the allowed values, the menu and the plan now come from the registry. The quantile example of MENU_CARD.md §17 is run by a test.
+- A job no longer stays `running` for ever when its worker dies. The flow holds a Postgres advisory lock while it works; whoever reads the jobs next and finds the lock free marks the job `failed`. A queued job is cancelled at once, and a job cancelled or deleted in the queue is not started later.
+- Requests sent at the same moment could pass the limit on active jobs (V-16).
+- `data.sample_rows` is a stratified sample in the job too, not only in the preview, and a rare class keeps at least 20 rows. The preview no longer refuses a valid job because its own sample of a big dataset held too few rows of a class.
+- The live best score stayed at the first trial for metrics where lower is better.
+- The ZIP's `requirements.txt` names the library of every model, also of a plugin added later. Before, only XGBoost, LightGBM and imbalanced-learn were known, and the ZIP of any other library failed on another computer.
+- Models trained with SMOTE or undersampling (automatic on imbalanced data for XGBoost, KNN and others) got no SHAP explanations, only the permutation fallback.
+- The plan preview called every date column the "target"; it says Date now.
+- Columns that the default setting drops as leakage are logged as decided by `auto`, not `user`.
+- Deleting a job also removes its drift reports and MLflow's copy of its models. The new compose service `cleanup` runs `scripts/cleanup_storage.py` daily; before, nothing did, so deleted datasets and old prediction logs stayed.
+- An exported `config.yaml` can be run again: `python -m automl_forge.orchestration.flows --local data.csv --config config.yaml`. The `--local` command also runs outside Docker now; it stopped at the Prefect address in `.env`, which exists only inside Docker.
+- The API could drop a request while a job started on a small laptop: uvicorn kills one of several processes when it does not answer for 5 seconds. `docker-compose.yml` now runs one process, which also saves about 280 MB; production keeps two.
+- CI enforces the coverage floors (80% overall, 90% for `core/`); the limit was 0. The integration tests remove what they store in MinIO and MLflow.
+
+### Security
+- MLflow, Prefect, MinIO and the API answer on `127.0.0.1` only. MLflow and Prefect have no login.
+- Behind Caddy the sign-in limit counts every visitor of the dashboard separately (`BEHIND_PROXY` in `docker-compose.prod.yml`); before, all of them shared one limit.
+- `output.include_cleaned_data = false` also leaves out the EDA report, whose charts hold rows. New warning W-07 names the models that keep training rows themselves. MLflow no longer gets an input example (five rows of the data).
+
+### Upgrading
+- Rebuild everything together with `docker compose --profile serving up -d --build`. An old worker holds no lock, so the new API would mark its running jobs as `failed`; without the profile the model server keeps its old code.
+- Run old jobs again: models exported or deployed before keep the old reading of new rows.
+- The first run of `cleanup` removes for good what was deleted in the app before.
+
 ### Fixed (docs)
+- STRUCTURE.md lists the files that exist; TESTING.md describes the tests as they are; ports, cancelling, retries, the ZIP layout and the rate limit of `/jobs/plan` match the code.
+- WALKTHROUGH.md: the CatBoost example works (it had no `description`, so the app would not have started) and a test runs it; Part B names the functions that exist.
+- The plan preview is described as it is: the real pipeline steps on at most 50,000 rows, not the stored light profile (ADR-020).
 - XGBoost `supports_class_weight` = no (bool can't express "binary only"); auto imbalance gives it SMOTE.
 - Datetime type rule no longer claims numeric-as-text columns (years, codes).
 - `passlib[bcrypt]` → `bcrypt` directly (passlib unmaintained, breaks on bcrypt ≥ 4.1).

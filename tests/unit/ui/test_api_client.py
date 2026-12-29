@@ -1,8 +1,10 @@
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from automl_forge.ui import session
 from automl_forge.ui.api_client import ApiClient, ApiError
 
 PAIR = {"access_token": "a1", "refresh_token": "r1", "token_type": "bearer", "expires_in": 900}
@@ -110,3 +112,21 @@ def test_menu_sends_only_the_params_that_are_set():
         and "dataset_id=d1" in urls[1]
         and "target=Churn" in urls[1]
     )
+
+
+@pytest.mark.parametrize(
+    ("proxy", "header", "sent"),
+    [
+        ("1", "203.0.113.7", "203.0.113.7"),
+        ("1", "6.6.6.6, 203.0.113.7", "203.0.113.7"),
+        ("1", None, None),
+        ("", "6.6.6.6", None),
+    ],
+)
+def test_the_dashboard_tells_the_api_who_the_visitor_is(monkeypatch, proxy, header, sent):
+    """The last address, and only behind a proxy: the rest is whatever the visitor wrote."""
+    monkeypatch.setenv("BEHIND_PROXY", proxy)
+    headers = {"X-Forwarded-For": header} if header else {}
+    monkeypatch.setattr(session.st, "context", SimpleNamespace(headers=headers))
+    monkeypatch.setattr(session.st, "session_state", {})
+    assert session.client().http.headers.get("x-forwarded-for") == sent

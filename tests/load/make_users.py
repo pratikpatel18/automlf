@@ -15,7 +15,7 @@ from automl_forge.common.config import Settings, get_settings
 from automl_forge.db.models import Dataset, User
 from automl_forge.db.session import get_session
 from automl_forge.services.auth_service import AuthService
-from automl_forge.services.cleanup_service import purge_deleted_datasets
+from automl_forge.services.cleanup_service import purge_deleted_datasets, purge_mlflow
 from automl_forge.storage.s3 import S3Storage
 
 PREFIX, PASSWORD = "load-", "a-long-enough-password"
@@ -28,7 +28,9 @@ def remove(session: Session, settings: Settings) -> int:
     ids = select(User.id).where(users)
     session.execute(update(Dataset).where(Dataset.owner_id.in_(ids)).values(status="deleted"))
     session.commit()
-    purged = purge_deleted_datasets(session, settings, S3Storage(settings))
+    storage = S3Storage(settings)
+    purged = purge_deleted_datasets(session, settings, storage)
+    purge_mlflow(session, settings, storage)
     still = select(Dataset.owner_id).where(Dataset.owner_id.in_(ids))
     gone = session.execute(delete(User).where(users, User.id.not_in(still)))
     session.commit()

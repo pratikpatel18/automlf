@@ -1,11 +1,12 @@
 """Jobs: create (validate, quota, queue), list, status, cancel, rerun, delete (API.md §5)."""
 
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from automl_forge.common.config import Settings
@@ -17,8 +18,8 @@ from automl_forge.common.errors import (
     ValidationFailed,
 )
 from automl_forge.core.job_config import JobConfig, resolve_defaults
-from automl_forge.db.models import Artifact, Export, Job, JobStage, ModelRun, User
-from automl_forge.db.repositories import JobRepository
+from automl_forge.db.models import Job, JobStage, ModelRun, User
+from automl_forge.db.repositories import JobRepository, job_lock
 from automl_forge.services.audit import record_event
 from automl_forge.services.dataset_service import DatasetService
 from automl_forge.services.job_plan_service import JobPlanService
@@ -26,6 +27,45 @@ from automl_forge.storage.s3 import S3Storage
 
 log = structlog.get_logger()
 ACTIVE = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
+WORKER_LOST = (
+    "The worker stopped in the middle of this run: it was restarted or ran out of memory. "
+    "Run the job again; if it keeps happening, use fewer rows or fewer models."
+)
+
+
+def _end(session: Session, job_id: uuid.UUID, status: JobStatus, error: str | None = None) -> None:
+    """Ends a job no worker is working on, with the stages and model runs it leaves open."""
+    job = JobRepository(session).transition(job_id, status)
+    job.error = error
+    now = datetime.now(UTC)
+    for model, old, values in (
+        (JobStage, ("running",), {"status": "failed", "message": error}),
+        (JobStage, ("pending",), {"status": "skipped", "message": "not run"}),
+        (ModelRun, ("pending", "running"), {"status": "cancelled"}),
+    ):
+        session.execute(
+            update(model)
+            .where(model.job_id == job_id, model.status.in_(old))
+            .values(finished_at=now, **values)
+        )
+
+
+def fail_dead_jobs(session: Session, owner_id: uuid.UUID | None = None) -> None:
+    """A `running` job whose worker died would look busy, and use up its owner's limit, for ever.
+    The worker holds the job's lock while it runs (`DbStore.working`): a free lock means dead."""
+    running = select(Job.id).where(Job.status == JobStatus.RUNNING.value)
+    if owner_id:
+        running = running.where(Job.owner_id == owner_id)
+    for job_id in session.scalars(running).all():
+        if not session.scalar(select(func.pg_try_advisory_xact_lock(job_lock(job_id)))):
+            continue
+        # look again: it may have ended normally between the two queries
+        job = session.get(Job, job_id, with_for_update=True, populate_existing=True)
+        if job and job.status == JobStatus.RUNNING.value:
+            log.warning("job_worker_lost", job_id=str(job_id))
+            asked = job.cancel_requested
+            _end(session, job_id, JobStatus.CANCELLED if asked else JobStatus.FAILED, WORKER_LOST)
+    session.commit()
 
 
 class JobService:
@@ -37,6 +77,7 @@ class JobService:
 
     # -- reads --------------------------------------------------------------------------------
     def get(self, owner: User, job_id: uuid.UUID) -> Job:
+        fail_dead_jobs(self.session, owner.id)
         job = self.jobs.get(job_id, owner.id)
         if job is None:
             raise NotFoundError("Job not found")
@@ -50,6 +91,7 @@ class JobService:
         status: str | None = None,
         dataset_id: uuid.UUID | None = None,
     ) -> tuple[list[Job], int]:
+        fail_dead_jobs(self.session, owner.id)
         where = [Job.owner_id == owner.id]
         if status:
             where.append(Job.status == status)
@@ -103,25 +145,16 @@ class JobService:
     # -- writes -------------------------------------------------------------------------------
     def create(self, owner: User, config: JobConfig, ip: str | None, ua: str | None) -> Job:
         dataset = self.datasets.get(owner, config.dataset_id)  # 404 for someone else's dataset
-        active = self.session.scalar(
-            select(func.count())
-            .select_from(Job)
-            .where(Job.owner_id == owner.id, Job.status.in_(ACTIVE))
-        )
-        if (active or 0) >= self.settings.max_active_jobs_per_user:
-            raise ValidationFailed(
-                "Too many active jobs",
-                [
-                    {
-                        "rule": "V-16",
-                        "message": f"You already have {active} queued or running jobs "
-                        f"(limit {self.settings.max_active_jobs_per_user}). Wait or cancel one.",
-                    }
-                ],
-            )
+        fail_dead_jobs(self.session, owner.id)
+        self._check_limit(owner)
         plan = self.plans.plan(owner, config)  # V-01...V-15 on the real cleaner/splitter
         if plan["errors"]:
             raise ValidationFailed("The configuration has errors", plan["errors"])
+        # planning takes seconds: a second request in that time waits here and counts this job
+        self.session.execute(
+            select(User.id).where(User.id == owner.id).with_for_update(key_share=True)
+        )
+        self._check_limit(owner)
         task = plan["task_type"]
         job = self.jobs.add(
             Job(
@@ -143,6 +176,25 @@ class JobService:
         self._queue(job)
         return job
 
+    def _check_limit(self, owner: User) -> None:
+        """V-16"""
+        active = self.session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.owner_id == owner.id, Job.status.in_(ACTIVE))
+        )
+        if (active or 0) >= self.settings.max_active_jobs_per_user:
+            raise ValidationFailed(
+                "Too many active jobs",
+                [
+                    {
+                        "rule": "V-16",
+                        "message": f"You already have {active} queued or running jobs "
+                        f"(limit {self.settings.max_active_jobs_per_user}). Wait or cancel one.",
+                    }
+                ],
+            )
+
     def _queue(self, job: Job) -> None:
         try:
             # lazy (Prefect is heavy) and inside the try: an import failure must not strand the job
@@ -161,12 +213,23 @@ class JobService:
         self.session.refresh(job)
 
     def cancel(self, owner: User, job_id: uuid.UUID, ip: str | None, ua: str | None) -> Job:
-        job = self.get(owner, job_id)
-        if JobStatus(job.status) in JOB_TERMINAL:
-            raise ConflictError(f"The job already finished ({job.status})")
-        job.cancel_requested = True  # the flow polls this (once a second) and stops
+        self.get(owner, job_id)  # 404 for someone else's job
+        job = self._stop(job_id)
         record_event(self.session, owner.id, "job_cancel", ip, ua, {"job_id": str(job.id)})
         self.session.commit()
+        return job
+
+    def _stop(self, job_id: uuid.UUID) -> Job:
+        """A running job is asked to stop: the flow polls the flag once a second. A queued one ends
+        at once, because the worker that would see the flag may be busy or down."""
+        job = self.session.get(Job, job_id, with_for_update=True, populate_existing=True)
+        if job is None:
+            raise NotFoundError("Job not found")
+        if JobStatus(job.status) in JOB_TERMINAL:
+            raise ConflictError(f"The job already finished ({job.status})")
+        job.cancel_requested = True
+        if job.status == JobStatus.QUEUED.value:
+            _end(self.session, job_id, JobStatus.CANCELLED)
         return job
 
     def rerun(self, owner: User, job_id: uuid.UUID, ip: str | None, ua: str | None) -> Job:
@@ -177,16 +240,12 @@ class JobService:
         job = self.get(owner, job_id)
         if JobStatus(job.status) not in JOB_TERMINAL:
             raise ConflictError("Cancel the job before deleting it")
-        s = self.settings
-        targets = [(s.s3_bucket_artifacts, a.storage_key) for a in self._artifacts(job.id)]
-        export = self.session.get(Export, job.id)
-        if export:
-            targets.append((s.s3_bucket_exports, export.storage_key))
-        for bucket, key in targets:
+        folder = f"{job.owner_id}/{job.id}"  # drift reports are in it too, and have no row
+        for bucket in (self.settings.s3_bucket_artifacts, self.settings.s3_bucket_exports):
             try:
-                self.storage.delete(bucket, key)
+                self.storage.delete_folder(bucket, folder)
             except Exception as exc:  # an orphaned object is harmless; a stuck job row is not
-                log.warning("delete_object_failed", bucket=bucket, key=key, error=str(exc))
+                log.warning("delete_object_failed", bucket=bucket, key=folder, error=str(exc))
         record_event(self.session, owner.id, "job_delete", ip, ua, {"job_id": str(job.id)})
         self.session.delete(job)
         self.session.commit()
@@ -196,14 +255,13 @@ class JobService:
     ) -> None:
         """Dataset delete (API.md §3): finished jobs go with it, active ones are asked to stop
         (their files are removed by the job delete / cleanup script once they end)."""
+        fail_dead_jobs(self.session, owner.id)
         for job in self.session.scalars(
             select(Job).where(Job.owner_id == owner.id, Job.dataset_id == dataset_id)
         ).all():
             if JobStatus(job.status) in JOB_TERMINAL:
                 self.delete(owner, job.id, ip, ua)
             else:
-                job.cancel_requested = True
+                with suppress(ConflictError):  # it ended just now: the cleanup script takes it
+                    self._stop(job.id)
         self.session.commit()
-
-    def _artifacts(self, job_id: uuid.UUID) -> list[Artifact]:
-        return list(self.session.scalars(select(Artifact).where(Artifact.job_id == job_id)))

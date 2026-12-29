@@ -180,6 +180,17 @@ def test_progress_callback_sees_every_trial_and_the_best_so_far():
     assert bests == sorted(bests) and bests[-1] > 0.1  # the best never goes down
 
 
+def test_live_best_goes_down_for_an_error_metric():
+    errors, seen = iter([10.0, 8.0, 9.0, 3.0]), []
+
+    def ev(params, on_fold):
+        return [next(errors)] * 3
+
+    best = lambda n, b: seen.append(b)  # noqa: E731
+    out = tune(Fake(), "regression", "rmse", 0, ev, spec(max_trials=4, on_trial=best))
+    assert seen == [10.0, 8.0, 8.0, 3.0] and out.cv_scores == [3.0] * 3
+
+
 # --- through the Trainer, with real plugins ------------------------------------------------------------
 def setup(task="binary", algo="random_forest", n=400):
     X, y, types = make_data(task, n=n, seed=2)

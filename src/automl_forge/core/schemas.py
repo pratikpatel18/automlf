@@ -1,12 +1,20 @@
 """Job-config sections used by the core agents (MENU_CARD.md). Validation rules V-11/V-13/V-14."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from automl_forge.core.processing.registry import options
 
 DATETIME_PARTS = ("year", "month", "day", "dayofweek", "is_weekend", "hour")
 Part = Literal["year", "month", "day", "dayofweek", "is_weekend", "hour"]
 DEFAULT_TOKENS = ["", "NA", "N/A", "null", "?", "-"]
+
+
+def _choices(*steps: str, auto: bool = True) -> Any:
+    """A closed enum of what the processing registry offers, so a new option is one file."""
+    values = [o.value for step in steps for o in options(step)]
+    return Literal[(*(["auto"] if auto else []), *values)]
 
 
 def _default_parts() -> list[Part]:
@@ -44,18 +52,15 @@ class ColumnOverride(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["numeric", "categorical", "boolean", "datetime", "exclude"] | None = None
-    imputation: (
-        Literal["mean", "median", "most_frequent", "constant_zero", "knn", "constant_missing"]
-        | None
-    ) = None
-    encoding: Literal["onehot", "ordinal", "target"] | None = None
-    outliers: Literal["none", "iqr_cap", "zscore_cap"] | None = None
+    imputation: _choices("numeric_imputation", "categorical_imputation", auto=False) | None = None  # type: ignore[valid-type]
+    encoding: _choices("encoding", auto=False) | None = None  # type: ignore[valid-type]
+    outliers: _choices("outliers", auto=False) | None = None  # type: ignore[valid-type]
 
 
 class FeatureSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    method: Literal["none", "variance", "mutual_info", "model_based"] = "none"
+    method: _choices("feature_selection", auto=False) = "none"  # type: ignore[valid-type]
     keep_percent: int = Field(default=80, ge=10, le=100)
 
 
@@ -71,20 +76,18 @@ class PreprocessingOptions(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    numeric_imputation: Literal[
-        "auto", "mean", "median", "most_frequent", "constant_zero", "knn"
-    ] = "auto"
-    categorical_imputation: Literal["auto", "most_frequent", "constant_missing"] = "auto"
-    missing_indicators: Literal["auto", "on", "off"] = "auto"
-    outliers: Literal["auto", "none", "iqr_cap", "zscore_cap"] = "auto"
-    skew_transform: Literal["none", "yeo_johnson"] = "none"
-    scaling: Literal["auto", "standard", "minmax", "robust", "none"] = "auto"
-    encoding: Literal["auto", "onehot", "ordinal", "target"] = "auto"
+    numeric_imputation: _choices("numeric_imputation") = "auto"  # type: ignore[valid-type]
+    categorical_imputation: _choices("categorical_imputation") = "auto"  # type: ignore[valid-type]
+    missing_indicators: _choices("missing_indicators") = "auto"  # type: ignore[valid-type]
+    outliers: _choices("outliers") = "auto"  # type: ignore[valid-type]
+    skew_transform: _choices("skew_transform", auto=False) = "none"  # type: ignore[valid-type]
+    scaling: _choices("scaling") = "auto"  # type: ignore[valid-type]
+    encoding: _choices("encoding") = "auto"  # type: ignore[valid-type]
     max_onehot_levels: int = Field(default=15, ge=2, le=100)
     feature_selection: FeatureSelection = Field(default_factory=FeatureSelection)
     pca: PCAOptions = Field(default_factory=PCAOptions)
-    imbalance: Literal["auto", "class_weight", "smote", "undersample", "none"] = "auto"
-    target_transform: Literal["none", "log1p", "yeo_johnson"] = "none"
+    imbalance: _choices("imbalance") = "auto"  # type: ignore[valid-type]
+    target_transform: _choices("target_transform", auto=False) = "none"  # type: ignore[valid-type]
 
 
 class DataOptions(BaseModel):

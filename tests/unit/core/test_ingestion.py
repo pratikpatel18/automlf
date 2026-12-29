@@ -58,10 +58,12 @@ def test_stratified_sample_keeps_class_ratio_and_rare_classes(df):
     assert sample.decided_by == "user"
     assert sample.rows_affected == 1000 - len(out)
 
-    rare = df.copy()
-    rare.loc[0, "y"] = 7  # a single-row class must survive sampling
-    out, _ = ingest(rare, target="y", sample_rows=50, stratify=True)
-    assert 7 in set(out["y"])
+
+def test_a_stratified_sample_keeps_a_rare_class_trainable(df):
+    """100 rows of class 1 and one of class 7: their share of 50 rows would be 5 and 0."""
+    df.loc[0, "y"] = 7
+    out, _ = ingest(df, target="y", sample_rows=50, stratify=True)
+    assert out["y"].value_counts().to_dict() == {0: 45, 1: 20, 7: 1}
 
 
 def test_no_sampling_when_dataset_is_small(df):

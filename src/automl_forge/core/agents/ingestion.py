@@ -6,6 +6,8 @@ import pandas as pd
 
 from automl_forge.core.context import AuditEntry
 
+MIN_CLASS_ROWS = 20  # after a 40% test split still enough for 10 folds (V-03)
+
 
 def ingest(
     df: pd.DataFrame,
@@ -39,7 +41,7 @@ def ingest(
 
     if sample_rows and len(out) > sample_rows:
         before = len(out)
-        out = _sample(out, target, sample_rows, stratify, seed)
+        out = take_sample(out, target, sample_rows, stratify, seed)
         kind = "stratified" if stratify else "random"
         audit.append(
             AuditEntry(
@@ -69,12 +71,14 @@ def ingest(
     return out.reset_index(drop=True), audit
 
 
-def _sample(df: pd.DataFrame, target: str, n: int, stratify: bool, seed: int) -> pd.DataFrame:
+def take_sample(df: pd.DataFrame, target: str, n: int, stratify: bool, seed: int) -> pd.DataFrame:
+    """About `n` random rows. Stratified: every class keeps its share, and a rare one at least
+    `MIN_CLASS_ROWS` rows (or all it has), so that sampling never makes a class untrainable."""
     if not stratify:
         return df.sample(n=n, random_state=seed).sort_index()
     frac = n / len(df)
     parts = [
-        g.sample(n=min(len(g), max(1, round(len(g) * frac))), random_state=seed)
-        for _, g in df.groupby(target, dropna=False)  # at least one row per class
+        g.sample(n=min(len(g), max(MIN_CLASS_ROWS, round(len(g) * frac))), random_state=seed)
+        for _, g in df.groupby(target, dropna=False, sort=False)
     ]
     return pd.concat(parts).sort_index()

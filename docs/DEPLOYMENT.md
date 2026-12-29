@@ -104,14 +104,14 @@ services:
     environment: { POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD}" }
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
 
   minio:
     image: chainguard/minio:latest
     command: server /data --console-address ":9001"
     environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     volumes: [miniodata:/data]
     healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
 
@@ -128,7 +128,7 @@ services:
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri postgresql://mlflow:${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow
       --artifacts-destination s3://mlflow --serve-artifacts
-    ports: ["5000:5000"]
+    ports: ["127.0.0.1:5000:5000"]    # no login: never open this to the network
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
@@ -139,15 +139,22 @@ services:
     command: prefect server start --host 0.0.0.0
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:${PREFECT_DB_PASSWORD}@postgres:5432/prefect
-    ports: ["4200:4200"]
+    ports: ["127.0.0.1:4200:4200"]    # no login either
     depends_on: { postgres: { condition: service_healthy } }
     restart: unless-stopped
 
   api:
     build: { context: ., dockerfile: docker/api/Dockerfile }
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    command: [uvicorn, ..., --proxy-headers, --forwarded-allow-ips, "*"]   # the visitor's address, for the sign-in limit
     depends_on: [postgres, minio-init, prefect-server, mlflow]
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s }
+    <<: *app
+
+  cleanup:                                 # removes what users deleted (DATABASE.md §6)
+    build: { context: ., dockerfile: docker/api/Dockerfile }
+    command: ["sh", "-c", "while true; do python -m scripts.cleanup_storage; sleep 86400; done"]
+    depends_on: [api, mlflow]
     <<: *app
 
   worker:
@@ -228,6 +235,8 @@ Start-Process http://localhost:8501
 | http://localhost:9001 | MinIO console |
 | http://localhost:8100 | Model server (`--profile serving`) |
 
+Other computers on your network can open only the dashboard and the model server. The rest answers on this computer alone.
+
 ```powershell
 docker compose logs -f worker                      # watch pipeline runs
 docker compose up -d --scale worker=2              # more parallel jobs
@@ -255,8 +264,10 @@ sudo ufw allow 22,80,443/tcp && sudo ufw enable
 ```
 
 `docker-compose.prod.yml`:
-- Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) are bound to `127.0.0.1` for SSH tunnels only. (`docker compose ... config` shows the result; checked in Phase 24.)
-- Starts the API and the model server with `--proxy-headers`, so per-IP rate limits see the real client address from Caddy's `X-Forwarded-For` and not Caddy's own. This is safe only because no port of those services is published.
+- Removes host port mappings from all services except `caddy`. Prefect (4200) and MLflow (5000) stay on `127.0.0.1` for SSH tunnels only. (`docker compose ... config` shows the result; checked in Phase 24.)
+- The API and the model server run with `--proxy-headers`, so per-IP rate limits see the real client address from Caddy's `X-Forwarded-For` and not Caddy's own. This is safe only because no port of those services is published.
+- `WEB_CONCURRENCY=2`: two API processes. Locally there is one: uvicorn kills one of several that does not answer for 5 seconds, as happens on a small laptop when a job starts.
+- `BEHIND_PROXY=1` on the dashboard makes it pass that address on to the API. Set it only with a proxy in front: otherwise a visitor could write any address and dodge the sign-in limit.
 - Adds `caddy` with the repo's `Caddyfile` (the four names come from `.env`):
 `{$UI_DOMAIN}` → `ui:8501`, `{$API_DOMAIN}` → `api:8000`, `{$FILES_DOMAIN}` → `minio:9000` (presigned downloads), `{$MODEL_DOMAIN}` → `serve:8100`. Caddy needs each block over several lines: a one-line `name { reverse_proxy … }` is a syntax error.
 - Admin UIs: `ssh -L 4200:127.0.0.1:4200 -L 5000:127.0.0.1:5000 ubuntu@<vm-ip>`.
@@ -281,8 +292,8 @@ Keep 7 daily and 4 weekly backups. Copy them off the VM, encrypted (S-INF-5).
 
 | Workflow | Trigger | Steps | Introduced |
 |---|---|---|---|
-| `ci.yml` | each push / PR | ruff, format check, mypy, unit + property + leakage, coverage gates | Phase 0 (grows every phase) |
-| `integration.yml` | PRs to `main` | compose test stack, migrations up/down/up, integration + E2E | Phase 2 (E2E from 21) |
+| `ci.yml` | each push / PR | ruff, format check, mypy, unit + property + leakage, coverage floor (TESTING.md §2) | Phase 0 (grows every phase) |
+| `integration.yml` | PRs to `main` | the compose stack, then `pytest -m integration`: migrations up/down/up, API, whole jobs end to end | Phase 2 (whole jobs from 21) |
 | `security.yml` | PRs + weekly | bandit, pip-audit, gitleaks, trivy | Phase 22 |
 | `release.yml` | tag `v*` | build/push images to `ghcr.io/pratikpatel18/automlf-<service>:<tag>`, GitHub release from CHANGELOG | Phase 24 |
 | `pages.yml` | changes to `site/` on `main`, or by hand | publish the landing page to https://pratikpatel18.github.io/automlf/ (needs Settings → Pages → Source: GitHub Actions) | Phase 24 |
@@ -302,6 +313,7 @@ Deploy on release: SSH action → `git pull && docker compose pull && docker com
 |---|---|
 | Job stays `queued` | Worker down or deployment not registered → `docker compose logs worker`; run `orchestration.deploy` |
 | Worker exit code 137 | Out of memory → more Docker RAM, lower `MAX_PARALLEL_TRAINERS`, use `data.sample_rows` |
+| Job `failed`: "The worker stopped in the middle of this run" | The worker was restarted or ran out of memory (see above), or Postgres was restarted. Run the job again |
 | Download link fails in browser | `S3_PUBLIC_ENDPOINT_URL` not reachable from the browser |
 | `libgomp.so.1` missing | Add `libgomp1` to the image |
 | PDF generation fails | Pango/HarfBuzz libraries missing in the worker image |

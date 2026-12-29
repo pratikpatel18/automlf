@@ -6,6 +6,7 @@ wired to the same throwaway DB, MLflow registry and MinIO."""
 import io
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from automl_forge.common.config import get_settings
 from automl_forge.db.models import AuditEvent, Deployment, PredictionLog
 from automl_forge.db.session import get_session
 from automl_forge.serve.app import create_app
+from automl_forge.services.cleanup_service import purge_old_rows
 from automl_forge.services.deployment_service import hash_key
 
 pytestmark = pytest.mark.integration
@@ -170,6 +172,13 @@ def test_drift_report_flags_shifted_data_and_needs_enough_rows(client, serve, re
     # the internal endpoint is not for clients
     assert serve.post("/internal/drift", json={"deployment_id": dep_id}).status_code == 401
     assert serve.post("/internal/drift", json={"deployment_id": dep_id}, headers={"X-Internal-Key": "x"}).status_code == 401  # fmt: skip
+
+    # S-PRIV-3: logged predictions are kept for 30 days
+    logs = db.scalars(select(PredictionLog).where(PredictionLog.deployment_id == uuid.UUID(dep_id)))
+    for days, log in zip((31, 29), logs.all(), strict=False):
+        log.created_at = datetime.now(UTC) - timedelta(days=days)
+    db.commit()
+    assert purge_old_rows(db)["prediction_logs"] == 1
 
 
 def test_a_job_that_is_not_finished_cannot_be_deployed(client):

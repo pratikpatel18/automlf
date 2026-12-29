@@ -24,6 +24,7 @@ import structlog
 from scipy import sparse
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.inspection import permutation_importance
+from sklearn.pipeline import Pipeline
 
 from automl_forge.core import plots, registry
 from automl_forge.core.agents.trainer import ModelResult
@@ -61,7 +62,8 @@ def _inner(model: Any) -> Any:
 
 
 def _transform(pipe: Any, X: pd.DataFrame) -> tuple[Any, list[str]]:
-    head = pipe[:-1]
+    # a resampler (SMOTE) acts in training only and has no `transform`
+    head = Pipeline([s for s in pipe.steps[:-1] if not hasattr(s[1], "fit_resample")])
     Xt = head.transform(X)
     Xt = Xt.toarray() if sparse.issparse(Xt) else np.asarray(Xt, dtype=float)
     try:

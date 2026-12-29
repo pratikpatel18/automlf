@@ -24,11 +24,14 @@ class ApiClient:
         base_url: str | None = None,
         tokens: dict[str, str] | None = None,
         http: httpx.Client | None = None,
+        visitor: str = "",
     ):
         self.tokens: dict[str, str] = tokens if tokens is not None else {}
         self.http = http or httpx.Client(
             base_url=base_url or os.environ.get("API_BASE_URL", DEFAULT_URL), timeout=120
         )
+        if visitor:  # or the API's sign-in limit would count everyone together, as this server
+            self.http.headers["X-Forwarded-For"] = visitor
 
     @property
     def logged_in(self) -> bool:

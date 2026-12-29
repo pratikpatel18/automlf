@@ -9,6 +9,7 @@ import io
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from tests.unit.core.test_packager import raw_frame
 from automl_forge.db.models import Artifact, AuditEvent, Dataset, Export, Job, JobStage
 from automl_forge.orchestration import flows, store
 from automl_forge.orchestration import submit as submit_mod
+from automl_forge.services.job_plan_service import JobPlanService
 from automl_forge.storage.s3 import S3Storage
 
 pytestmark = pytest.mark.integration
@@ -144,6 +146,23 @@ def test_quota_v16_counts_only_queued_and_running_jobs(client, user, dataset, qu
     assert create(client, user, dataset).status_code == 202  # a finished job frees a slot
 
 
+def test_two_requests_at_the_same_time_cannot_pass_the_limit(
+    client, user, dataset, queue, monkeypatch
+):
+    create(client, user, dataset)  # one slot left
+    both, real = threading.Barrier(2, timeout=60), JobPlanService.plan
+
+    def plan(self, owner, config):  # both have passed the first check when either goes on
+        out = real(self, owner, config)
+        both.wait()
+        return out
+
+    monkeypatch.setattr(JobPlanService, "plan", plan)
+    with ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(lambda _: create(client, user, dataset).status_code, range(2)))
+    assert sorted(codes) == [202, 422]
+
+
 def test_a_queue_failure_is_503_and_leaves_no_job_behind(client, user, dataset, queue):
     queue.fail["on"] = True
     r = create(client, user, dataset)
@@ -189,13 +208,35 @@ def test_list_filters_by_status_and_dataset(client, user, dataset, queue, db):
     assert client.get(f"{API}/jobs?status=bogus", headers=user).status_code == 422
 
 
-def test_cancel_sets_the_flag_and_is_409_once_finished(client, user, dataset, queue, db):
+def test_a_queued_job_is_cancelled_at_once_even_if_no_worker_is_up(
+    client, user, dataset, queue, db
+):
     jid = create(client, user, dataset).json()["id"]
-    assert client.post(f"{API}/jobs/{jid}/cancel", headers=user).status_code == 202
-    assert db.get(Job, uuid.UUID(jid), populate_existing=True).cancel_requested is True
-    db.execute(update(Job).where(Job.id == uuid.UUID(jid)).values(status="succeeded"))
-    db.commit()
+    r = client.post(f"{API}/jobs/{jid}/cancel", headers=user)
+    assert r.status_code == 202 and r.json()["status"] == "cancelled"
+    st = client.get(f"{API}/jobs/{jid}/status", headers=user).json()
+    assert {s["status"] for s in st["stages"]} == {"skipped"}
     assert client.post(f"{API}/jobs/{jid}/cancel", headers=user).status_code == 409
+
+
+def test_a_running_job_is_asked_to_stop_and_a_dead_one_gives_its_slot_back(
+    client, user, dataset, queue, db, settings, migrated_engine, monkeypatch
+):
+    monkeypatch.setattr(store, "get_engine", lambda: migrated_engine)
+    jid = create(client, user, dataset).json()["id"]
+    create(client, user, dataset)
+    run = store.DbStore(jid, settings)
+    with run.working():
+        run.start()
+        r = client.post(f"{API}/jobs/{jid}/cancel", headers=user)
+        assert r.status_code == 202 and r.json()["status"] == "running"
+        assert run.is_cancelled()
+        assert create(client, user, dataset).status_code == 422  # V-16: both slots are taken
+    # the worker is gone without a word, and this one had been asked to stop
+    assert create(client, user, dataset).status_code == 202
+    assert client.get(f"{API}/jobs/{jid}", headers=user).json()["status"] == "cancelled"
+    run.finish("succeeded")  # a run that was given up cannot bring the job back
+    assert client.get(f"{API}/jobs/{jid}", headers=user).json()["status"] == "cancelled"
     events = db.scalars(select(AuditEvent.event)).all()
     assert "job_create" in events and "job_cancel" in events
 

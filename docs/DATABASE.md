@@ -70,7 +70,7 @@ users 1──* datasets 1──* jobs 1──* job_stages
 | raw_key, parquet_key | text | MinIO keys (ARCHITECTURE.md §5) |
 | n_rows, n_cols | int | |
 | schema | jsonb | `[{"name","dtype","n_missing","n_unique"}]` |
-| profile_summary | jsonb | light profile on ≤ 100,000 sampled rows: per-column detected type, missing %, skew, outlier %, n_unique; used by the Menu Card and plan preview |
+| profile_summary | jsonb | light profile on ≤ 100,000 sampled rows: per-column detected type, missing %, skew, outlier %, n_unique; used by the Menu Card and the Explore tab |
 | status | varchar(16) | `uploaded` / `ready` / `failed` / `deleted` |
 | error | text | |
 | created_at | timestamptz | |
@@ -305,9 +305,12 @@ Rules:
 
 ## 6. Data retention & cleanup (`scripts/cleanup_storage.py`)
 
+The compose service `cleanup` runs the script at every start and then once a day.
+
 | Data | Retention |
 |---|---|
-| Datasets, jobs, artifacts, exports (ZIP) | Until the user deletes them. Deletion is soft first (`status = deleted`); the cleanup script then removes MinIO objects and MLflow runs |
+| Datasets, jobs, artifacts, exports (ZIP) | Until the user deletes them. A deleted job loses its files at once. A deleted dataset is only marked (`status = deleted`); the cleanup removes its files and rows |
+| MLflow's copy of a job (models, runs) | The cleanup removes it once the job is deleted. It goes by the `job_delete` audit events, never by "jobs missing from this database", so it is safe while a backup is being restored |
 | Menu presets | Until the user deletes them |
 | Prediction logs | 30 days |
 | Audit events | 180 days |

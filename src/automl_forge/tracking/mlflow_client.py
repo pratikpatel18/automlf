@@ -21,7 +21,7 @@ from automl_forge.core.agents.trainer import ModelResult
 log = structlog.get_logger()
 
 
-def _reachable(uri: str) -> bool:
+def reachable(uri: str) -> bool:
     """A dead HTTP server would otherwise stall every call on MLflow's own retries."""
     if not uri.startswith("http"):
         return True
@@ -44,7 +44,7 @@ class Tracker:
         os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "1")
         os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "10")
         try:
-            if not _reachable(tracking_uri):
+            if not reachable(tracking_uri):
                 raise ConnectionError(f"{tracking_uri} is not reachable")
             mlflow.set_tracking_uri(tracking_uri)
             self.experiment_id = mlflow.set_experiment(self.experiment).experiment_id
@@ -112,8 +112,7 @@ class Tracker:
                 model,
                 "model",
                 signature=infer_signature(example, model.predict(example)),
-                input_example=example,
-            )
+            )  # no input_example: MLflow has no login, and it would store rows of the user's data
 
     def register_champion(self, run_id: str) -> str | None:
         """Register the best run's model as `job-<id>-best` and point alias `champion` at it."""

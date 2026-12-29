@@ -3,7 +3,13 @@ import pandas as pd
 import pytest
 from scipy import stats as sps
 
-from automl_forge.core.agents.profiler import ProfileError, datetime_stats, infer_type, profile
+from automl_forge.core.agents.profiler import (
+    ProfileError,
+    datetime_stats,
+    infer_type,
+    profile,
+    typed_series,
+)
 
 N = 200
 rng = np.random.default_rng(0)
@@ -86,6 +92,15 @@ def test_categorical_top_and_rare():
     assert st["top"][0] == ["a", 600]
     assert st["n_levels"] == 7
     assert st["n_rare_levels"] == 5  # each of c..g is 0.1% of rows
+
+
+def test_day_first_dates_are_read_by_the_whole_column_not_by_the_first_value():
+    days = pd.Series(pd.date_range("2024-02-05", periods=60, freq="7D"))
+    s = days.dt.strftime("%d/%m/%Y")  # the first one, 05/02/2024, also reads as 2 May
+    assert infer_type(s) == "datetime"
+    assert typed_series(s, "datetime").dt.tz_localize(None).tolist() == days.tolist()
+    us = typed_series(days.dt.strftime("%m/%d/%Y"), "datetime")
+    assert us.dt.tz_localize(None).tolist() == days.tolist()
 
 
 def test_datetime_stats():

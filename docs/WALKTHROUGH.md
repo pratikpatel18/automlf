@@ -13,8 +13,9 @@ Example: **Telco Customer Churn** (7,043 rows, 21 columns, target `Churn` = Yes/
 ### Viva demo script (10 minutes)
 
 Before the viva: `docker compose --profile serving up -d`, run `python -m scripts.seed_demo`, and start one
-Telco job in advance (the `balanced` preset takes about 4 minutes) so the results are ready. Keep the
-backup video open in another tab.
+Telco job in advance (the `balanced` preset takes about 4 minutes) so the results are ready. Save that
+job's HTML report (Results → Downloads → **Get HTML report**) and keep it open in another tab: it works
+without the app.
 
 | Time | Show | Say |
 |---|---|---|
@@ -26,12 +27,12 @@ backup video open in another tab.
 | 5:00 | Results of the prepared job | Leaderboard vs the baseline, plots, SHAP, the audit log's `decided_by`. |
 | 6:30 | Download ZIP, run `predict.py` | The inference kit runs outside the platform. |
 | 7:30 | Deploy → `curl.exe` → Drift report | API key shown once; the same `predict.py` serves; shifted inputs are flagged. |
-| 8:45 | `docs/BENCHMARKS.md`, test counts | Five datasets above their floors; ~650 unit + 126 integration tests; load test. |
+| 8:45 | `docs/BENCHMARKS.md`, test counts | Five datasets above their floors; ~700 unit + 134 integration tests; load test. |
 | 9:30 | Questions | Have Part C (add CatBoost, add quantile scaling) ready to do live. |
 
 Slides: [viva/slides.md](viva/slides.md) (Marp: `npx @marp-team/marp-cli docs/viva/slides.md --pptx`).
 
-If anything fails live, switch to the backup video at the same step and say what went wrong.
+If anything fails live, switch to the saved report and say what went wrong.
 
 Likely questions:
 - *How do you stop leakage?* Every stateful step is fitted inside the scikit-learn pipeline on training folds only (ARCHITECTURE.md §6), and leakage tests block a merge.
@@ -123,7 +124,7 @@ Score them on the test rows, Explain the predictions, Write the report, Pack the
    |---|---|---|---|---|---|
    | 1 | clean | set_type | SeniorCitizen | user | Column override: categorical |
    | 2 | clean | normalize_missing | TotalCharges | auto | 11 blank strings → missing |
-   | 3 | clean | coerce_numeric | TotalCharges | auto | 99.8% parse as numbers |
+   | 3 | clean | coerce_numeric | TotalCharges | auto | 100.0% of values parse as numbers |
    | 4 | clean | drop_column | customerID | auto | ID-like: unique for every row |
    | 5 | split | split | – | system | 5,634 / 1,409, stratified, seed 42 |
    | 6 | preprocess | impute | TotalCharges | user | Column override: median |
@@ -151,8 +152,10 @@ cd run\inference
 py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python predict.py --input ..\data\cleaned_dataset.csv --output preds.csv
-# or run it as an API
-docker build -t churn-model . ; docker run -p 8080:8080 churn-model
+# or run it as an API, built from the folder that holds model\ and inference\
+cd ..
+docker build -f inference/Dockerfile -t churn-model .
+docker run -p 8080:8000 churn-model      # POST http://localhost:8080/predict  {"rows": [{...}]}
 ```
 
 ### Step 7 · (Optional, Phase 23) Deploy
@@ -162,39 +165,38 @@ docker build -t churn-model . ; docker run -p 8080:8080 churn-model
 
 ## Part B — Developer journey (same job)
 
-1. **Upload** — `routers/datasets.py` → `DatasetService.upload()`:
-   - streaming validation
-   - Parquet conversion
-   - MinIO upload
-   - `ProfilerAgent` light mode on ≤ 100k rows → `datasets.profile_summary`
-2. **Menu** — `pages/2_New_Job.py` calls `GET /options/menu?dataset_id&target`. `MenuService` → `core/menu.build_menu_schema()` merges:
+1. **Upload** — `routers/datasets.py` (size limit while it streams) → `DatasetService.upload()`:
+   - type and content checks (`core/loaders.py`)
+   - `light_profile()` on ≤ 100k rows → `datasets.profile_summary`
+   - Parquet conversion, both files → MinIO
+2. **Menu** — `pages/2_New_Job.py` calls `GET /options/menu?dataset_id&target`. `JobPlanService.menu()` → `core/menu.build_menu()` merges:
    - the algorithm, metric and processing-option registries
    - presets
    - the light profile (recommendations, disabled reasons)
 
    `components/menu_card.py` renders the sections generically.
-3. **Plan preview** — `POST /jobs/plan` → `MenuService.preview_plan()` → `core/planning.resolve_plan(light_profile_stats, config, task_type, plugins)`. It returns per-column steps, pipelines, warnings and errors. Nothing is stored.
-4. **Submit** — `POST /jobs` → `JobService.create_job()`:
-   - fills defaults from the preset and validates V-01…V-16
+3. **Plan preview** — `POST /jobs/plan` → `JobPlanService.plan()` → `core/jobplan.plan_job(df, config)`. It runs the real Cleaner, Splitter and Preprocessor on at most 50,000 rows and returns per-column steps, pipelines, warnings and errors. Nothing is stored.
+4. **Submit** — `POST /jobs` → `JobService.create()`:
+   - runs the plan preview again (V-01…V-15) and checks the job limit (V-16)
    - inserts the `jobs` row (`queued`) and 10 `job_stages` rows (`pending`)
    - `orchestration/submit.py` → `run_deployment("automl-flow/default", parameters={"job_id": …}, timeout=0)`
    - returns `202`
 5. **Flow** — the worker runs `orchestration/flows.py::automl_flow(job_id)`:
-   - builds `JobContext`
-   - creates MLflow experiment `job-<id>`
-   - each stage task:
+   - holds the job's lock while it works, so that a dead worker is noticed (ARCHITECTURE.md §4)
+   - builds a `RunState` and calls `run_pipeline(state)`
+   - each stage is a task in `orchestration/tasks.py`; `preprocess_task`, shortened:
      ```python
-     with stage(job_id, "preprocess"):               # pending→running→succeeded/failed + timings
-         result = PreprocessorAgent().run(ctx, train_df=train_df, profile=profile)
-         persist(job_id, result)                     # artifacts → MinIO, audit → cleaning_actions
-         jobs_repo.set_resolved_plan(job_id, result.outputs["resolved_plan"])
+     with stage(state, "preprocess"):                 # pending→running→succeeded/failed + timings
+         state.prep = preprocess(X_train, y_train, …)     # core/agents/preprocessor.py
+         state.store.set_plan(state.prep.plan.to_dict())  # jobs.resolved_plan
+         state.add_audit(state.prep.audit)                # cleaning_actions
+         persist_task(state, "plan")                      # files → MinIO
      ```
-6. **Train** — `train_algorithm.map(config.algorithms)` on a `ThreadPoolTaskRunner(max_workers=MAX_PARALLEL_TRAINERS)`. Each `TrainerAgent`:
-   - gets a fresh pipeline from the factory
-   - runs `tuning.run_study()`, then refits and evaluates on the test split
-   - logs to MLflow, uploads `pipeline.joblib`
+6. **Train** — `train_task.map(…)`, one per algorithm, on a `ThreadPoolTaskRunner(max_workers=MAX_PARALLEL_TRAINERS)`. Each calls `train_algorithm()` (`core/agents/trainer.py`), which:
+   - gets a fresh pipeline from `state.prep.make_pipeline`
+   - runs `tune()` (`core/tuning.py`), then refits and evaluates on the test split
    - updates `model_runs` after every trial
-7. **compare → explain → report → package** run in order. The Packager self-tests the ZIP, uploads it to `exports/` and writes the `exports` row.
+7. **compare → explain → report → package** run in order. `compare` logs the runs to MLflow (experiment `job-<id>`) and registers the best model. The Packager self-tests the ZIP, uploads it to `exports/` and writes the `exports` row.
 8. **finalize:** job `succeeded`, `best_model_run_id`, `duration_seconds`.
 9. **UI:**
    - polls `GET /jobs/{id}/status`
@@ -209,23 +211,24 @@ docker build -t churn-model . ; docker run -p 8080:8080 churn-model
 ```python
 # src/automl_forge/core/registry/plugins/catboost_plugin.py
 from catboost import CatBoostClassifier, CatBoostRegressor
-from ..base import AlgorithmPlugin, ExplainerKind, TaskType, register
+from automl_forge.core.registry.base import AlgorithmPlugin, ExplainerKind, TaskType, register
 
 @register
 class CatBoostPlugin(AlgorithmPlugin):
     key = "catboost"
     display_name = "CatBoost"
+    description = "Gradient boosting with symmetric trees"
     task_types = {TaskType.BINARY, TaskType.MULTICLASS, TaskType.REGRESSION}
     speed = "medium"
     interpretability = "medium"
     needs_scaling = False
-    supports_class_weight = True
+    supports_class_weight = False  # CatBoost has no `class_weight` parameter; SMOTE is used
     max_train_rows = None
     explainer = ExplainerKind.TREE
 
     def build(self, task, params, seed):
-        cls = CatBoostRegressor if task is TaskType.REGRESSION else CatBoostClassifier
-        return cls(random_seed=seed, verbose=0, **params)
+        cls = CatBoostRegressor if task == TaskType.REGRESSION else CatBoostClassifier
+        return cls(random_seed=seed, thread_count=1, verbose=0, allow_writing_files=False, **params)
 
     def default_params(self, task):
         return {"depth": 6, "learning_rate": 0.1, "iterations": 500}
@@ -238,11 +241,14 @@ class CatBoostPlugin(AlgorithmPlugin):
         }
 ```
 ```powershell
-# add catboost to requirements/base.txt, then rebuild
-docker compose build api worker; docker compose up -d api worker
-pytest tests/unit/core/test_registry.py      # plugin contract test picks it up automatically
+# the day before: add catboost>=1.2,<2 to requirements/base.txt and rebuild (downloads every package again)
+docker compose --profile serving up -d --build
+# live: add the file above, then
+docker compose up -d --build api worker
+# the contract tests pick it up by themselves (on the host, after `pip install catboost`)
+pytest tests/unit/core/test_registry.py -k catboost
 ```
-Refresh **New Job**: "CatBoost" is in the algorithm menu. Then add it to MENU_CARD.md §8 and the CHANGELOG.
+Refresh **New Job**: "CatBoost" is in the algorithm menu. To keep it, add its row to MENU_CARD.md §8 (a test compares the two), refresh the menu snapshot (`$env:UPDATE_SNAPSHOTS=1; pytest tests/unit/core/test_menu_plan.py`) and write a CHANGELOG line.
 
 ### Add a new processing option
 See MENU_CARD.md §17 (example: a `quantile` scaling option).
@@ -252,6 +258,6 @@ See MENU_CARD.md §17 (example: a `quantile` scaling option).
 2. `docker compose logs worker | Select-String <job_id>`
 3. Prefect UI (:4200) → flow run → task logs and retries.
 4. MLflow UI (:5000) → experiment `job-<id>` → failed run's error tag.
-5. Re-run outside Docker:
-   - `python -m automl_forge.orchestration.flows --job-id <id> --local`, or
-   - `python scripts/run_local_pipeline.py --dataset sample_data/telco_churn.csv --config my_config.json`
+5. Re-run outside Docker with the same settings: save the answer of `GET /jobs/<id>` as `job.json`, then
+   `python -m automl_forge.orchestration.flows --local data.csv --config job.json`
+   (for a finished job, the `config.yaml` of its ZIP works the same way).

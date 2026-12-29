@@ -2,16 +2,16 @@
 
 It runs the real Cleaner, Splitter and Preprocessor on (a sample of) the data, so the preview is
 the plan the job would resolve, not a second implementation (ADR-020 explains the sampling).
-Rules V-01…V-15 and warnings W-01…W-06 are checked here; V-16 belongs to the job service.
+Rules V-01…V-15 and warnings W-01…W-07 are checked here; V-16 belongs to the job service.
 """
 
 from typing import Any
 
 import pandas as pd
-from sklearn.model_selection import train_test_split
 
 from automl_forge.core import registry
 from automl_forge.core.agents.cleaner import CleaningError, clean
+from automl_forge.core.agents.ingestion import take_sample
 from automl_forge.core.agents.preprocessor import preprocess, training_stats
 from automl_forge.core.agents.profiler import TargetError, suggest_task
 from automl_forge.core.agents.splitter import SplitError, apply_split, split
@@ -28,19 +28,6 @@ def _err(rule: str, message: str) -> dict[str, str]:
 
 def _warn(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
-
-
-def sample_rows(df: pd.DataFrame, target: str, task: str, n: int, seed: int) -> pd.DataFrame:
-    """Random sample of n rows; stratified by the target for classification when possible."""
-    if len(df) <= n:
-        return df
-    y = df[target]
-    if task != "regression" and y.notna().all() and y.value_counts().min() >= 2:
-        try:
-            return train_test_split(df, train_size=n, stratify=y, random_state=seed)[0]
-        except ValueError:  # n smaller than the number of classes
-            pass
-    return df.sample(n=n, random_state=seed)
 
 
 def check_columns(df_columns: list[str], cfg: JobConfig) -> list[dict[str, str]]:
@@ -94,9 +81,9 @@ def plan_job(df: pd.DataFrame, config: JobConfig) -> dict[str, Any]:
     seed = cfg.data.seed
 
     work = df.drop(columns=cfg.data.exclude_columns)
-    work = sample_rows(
-        work, cfg.target, task, min(cfg.data.sample_rows or len(df), PREVIEW_MAX_ROWS), seed
-    )
+    n = min(cfg.data.sample_rows or len(df), PREVIEW_MAX_ROWS)
+    if len(work) > n:
+        work = take_sample(work, cfg.target, n, task != "regression", seed)
     try:
         cleaned = clean(work, cfg.target, cfg.cleaning, cfg.column_overrides)
         sp = split(
@@ -172,6 +159,17 @@ def _extra_warnings(cfg: JobConfig, n_train: int) -> list[dict[str, str]]:
         )
     if cfg.tuning.mode == "defaults_only" and cfg.tuning.budget_minutes >= 30:
         w.append(_warn("W-04", "Tuning is off, so most of the time budget will go unused."))
+    keep_rows = [k for k in (cfg.algorithms or []) if k in ("svm", "knn")]
+    keep_rows += ["KNN imputation"] if _knn_imputation(cfg) else []
+    if keep_rows and not cfg.output.include_cleaned_data:
+        names = ", ".join(keep_rows)
+        w.append(
+            _warn(
+                "W-07",
+                f"The ZIP leaves the data out, but the model file itself keeps training rows with: "
+                f"{names}. Do not use them if nobody may see the data.",
+            )
+        )
     return w
 
 
@@ -194,7 +192,8 @@ def _columns(
     return [
         {
             "name": n,
-            "final_type": "dropped" if n in dropped else cleaned.column_types.get(n, "target"),
+            # a date is gone after cleaning without being dropped: its parts took its place
+            "final_type": "dropped" if n in dropped else cleaned.column_types.get(n, "datetime"),
             "steps": steps.get(n, []),
         }
         for n in names

@@ -15,7 +15,7 @@ from automl_forge.core.schemas import PreprocessingOptions
 TASKS = ["binary", "multiclass", "regression"]
 
 
-def setup(task="binary", n=300, seed=0, algos=("random_forest",), shuffle_target=False):
+def setup(task="binary", n=300, seed=0, algos=("random_forest",), shuffle_target=False, **options):
     X, y, types = make_data(task, n=n, seed=seed)
     y = pd.Series(y).reset_index(drop=True)
     if shuffle_target:
@@ -25,7 +25,7 @@ def setup(task="binary", n=300, seed=0, algos=("random_forest",), shuffle_target
     Xtr, Xte, ytr, yte = apply_split(df, "y", sp)
     plugins = [registry.get(a) for a in algos]
     prep = preprocess(
-        Xtr, ytr, types, task, PreprocessingOptions(), {}, plugins, cv_folds=3, seed=seed
+        Xtr, ytr, types, task, PreprocessingOptions(**options), {}, plugins, cv_folds=3, seed=seed
     )
     return plugins, prep, (Xtr, ytr, Xte, yte)
 

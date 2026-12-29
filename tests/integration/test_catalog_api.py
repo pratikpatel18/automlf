@@ -3,6 +3,7 @@ import uuid
 import pytest
 
 from automl_forge.core import registry
+from automl_forge.core.registry import all_plugins
 
 pytestmark = pytest.mark.integration
 PASSWORD = "a-long-enough-pass"
@@ -28,7 +29,7 @@ def test_algorithms_are_filtered_per_task_type(client, user):
         assert r.status_code == 200
         return {a["key"] for a in r.json()}
 
-    assert len(keys()) == 14
+    assert keys() == {p.key for p in all_plugins()}
     assert "ridge" in keys("regression") and "logistic_regression" not in keys("regression")
     assert "logistic_regression" in keys("binary") and "elastic_net" not in keys("binary")
     assert keys("binary") == keys("multiclass") and "naive_bayes" in keys("binary")

@@ -33,11 +33,11 @@ Related: [MENU_CARD.md](MENU_CARD.md) (request body of jobs) · [DATABASE.md](DA
 |---|---|---|
 | auth | 10/min | IP |
 | `POST /datasets` | 20/hour | user |
-| `POST /jobs/plan` | 60/hour | user |
+| `POST /jobs/plan` | 30/min | user |
 | `POST /jobs` | 30/hour | user |
 | everything else | 300/min | user |
 
-A limited request gets `429` with `Retry-After`. `POST /jobs/plan` is limited to 30/min (not 60/h): a preview is cheap to repeat while editing the Menu Card. Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` (plus HSTS in prod).
+A limited request gets `429` with `Retry-After`. Behind Caddy the IP is the visitor's own (`X-Forwarded-For`); without a proxy, all visitors of the dashboard count as one. Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` (plus HSTS in prod).
 
 | Status | Meaning |
 |---|---|
@@ -75,7 +75,7 @@ A limited request gets `429` with `Retry-After`. `POST /jobs/plan` is limited to
 - Password policy: 10 characters to 72 bytes (bcrypt limit), not in the common-password list, not equal to the email.
 - `/auth/logout` requires the access token (to revoke only your own refresh token).
 - Reusing an already-rotated refresh token returns `401` and revokes all of that user's refresh tokens.
-- 5 failed logins → locked for 15 min.
+- 5 failed logins → locked for 15 min, whoever typed them (SECURITYCHECK.md §5).
 - Wrong email and wrong password return the same `401` message.
 
 ## 3. Datasets
@@ -165,8 +165,9 @@ curl.exe -X POST http://localhost:8000/api/v1/datasets `
 | DELETE | `/jobs/{id}` | Only if finished; removes artifacts → `204` |
 
 Notes (as built):
-- `POST /jobs` and `/rerun` return `422` with `errors: [{rule, message}]` for V-01…V-15 and for V-16 (too many queued/running jobs); `404` for a dataset that is not yours; `503` if the job could not be queued (nothing is kept). `cancel` sets a flag the flow polls about once a second, so the job turns `cancelled` a moment later; it returns the status payload. Rerun uses the stored `config` and re-runs the same validation and quota checks.
-- `DELETE` also removes the job's files from storage (best effort: an object that cannot be deleted is logged, the job still goes).
+- `POST /jobs` and `/rerun` return `422` with `errors: [{rule, message}]` for V-01…V-15 and for V-16 (too many queued/running jobs); `404` for a dataset that is not yours; `503` if the job could not be queued (nothing is kept). `cancel` ends a queued job at once; a running one gets a flag that the flow polls about once a second, so it turns `cancelled` a moment later. It returns the status payload. Rerun uses the stored `config` and re-runs the same validation and quota checks.
+- A running job whose worker died is marked `failed` as soon as anyone reads or creates a job (ARCHITECTURE.md §4), so it can be rerun or deleted and no longer counts for V-16.
+- `DELETE` also removes the job's files from storage (best effort: an object that cannot be deleted is logged, the job still goes). MLflow's copy of its models goes with the next daily cleanup (DATABASE.md §6).
 - `DELETE /datasets/{id}` also deletes that dataset's finished jobs (and their files); queued or running ones are asked to cancel.
 
 ### GET `/jobs/{id}/status`
@@ -269,6 +270,7 @@ These need job status `succeeded` or `partial_success`, except `/profile`, `/eda
   - missing columns → NaN (imputed by the pipeline) + warning
   - unknown columns → ignored
   - wrong types → `422`
+  - text that is not a number or a date where the training data had one → missing + warning
 - Wrong or paused key → `401`.
 
 ## 9. Admin (role `admin`)

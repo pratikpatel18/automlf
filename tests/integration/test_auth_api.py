@@ -3,11 +3,15 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from automl_forge.api.main import app
 from automl_forge.api.ratelimit import limiter
 from automl_forge.common.config import get_settings
 from automl_forge.db.models import AuditEvent, RefreshToken, User
+from automl_forge.ui.api_client import ApiClient, ApiError
 
 pytestmark = pytest.mark.integration
 PASSWORD = "a-long-enough-pass"
@@ -215,6 +219,23 @@ def test_deactivated_user_loses_access(client, db):
         ).status_code
         == 401
     )
+
+
+def test_the_sign_in_limit_is_per_visitor_of_the_dashboard(client):
+    """docker-compose.yml starts the API like this; the dashboard is one address for all visitors."""
+    limiter.enabled = True
+    limiter.reset()
+    http = TestClient(
+        ProxyHeadersMiddleware(app, trusted_hosts="*"), base_url="http://testserver/api/v1"
+    )
+
+    def sign_in(visitor):
+        with pytest.raises(ApiError) as e:
+            ApiClient(http=http, visitor=visitor).login("nobody@example.com", "wrong-password")
+        return e.value.status
+
+    assert [sign_in("203.0.113.7") for _ in range(11)] == [401] * 10 + [429]
+    assert sign_in("203.0.113.8") == 401
 
 
 def test_auth_routes_are_rate_limited(client):

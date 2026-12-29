@@ -35,8 +35,10 @@ log = structlog.get_logger()
 PKG_ROOT = Path(automl_forge.__file__).resolve().parent
 TEMPLATES = PKG_ROOT / "core" / "templates" / "inference"
 NOTEBOOK = PKG_ROOT / "core" / "templates" / "notebook.ipynb"  # generic: reads this ZIP's files
-VENDOR_ALWAYS = ["automl_forge.core.transformers.datetime_features"]  # predict.py imports it
-DIST = {"sklearn": "scikit-learn", "imblearn": "imbalanced-learn"}
+VENDOR_ALWAYS = [  # predict.py imports them
+    "automl_forge.core.transformers.category_text",
+    "automl_forge.core.transformers.datetime_features",
+]
 ALWAYS_PINNED = ("pandas", "numpy", "scikit-learn", "scipy", "joblib")
 SELFTEST_TIMEOUT = 120
 MAX_CATEGORIES = 50
@@ -110,14 +112,16 @@ def _closure(roots: list[str]) -> tuple[dict[str, Path], set[str]]:
 
 
 def _pickled_modules(models: list[Path]) -> tuple[list[str], set[str]]:
-    """`automl_forge` modules and optional libraries a model pickle refers to."""
+    """`automl_forge` modules and third-party packages a model pickle refers to."""
     mods: set[str] = set()
     libs: set[str] = set()
     for m in models:
         data = m.read_bytes()
         mods |= {x.decode() for x in re.findall(rb"automl_forge[\w.]*", data)}
-        libs |= {lib for lib in ("xgboost", "lightgbm", "imblearn") if lib.encode() in data}
-    return sorted(mods), libs
+        # a class is stored as its module and its name, so a new plugin's library is found too
+        refs = re.findall(rb"\x8c.([\w.]+)\x94\x8c.[\w.]+\x94\x93", data, re.DOTALL)
+        libs |= {x.decode().split(".")[0] for x in refs}
+    return sorted(mods), libs - {"automl_forge"}
 
 
 def vendor(stage: Path, models: list[Path]) -> set[str]:
@@ -133,7 +137,8 @@ def vendor(stage: Path, models: list[Path]) -> set[str]:
         while parent != stage / "inference":  # empty __init__ files: no registry side effects
             (parent / "__init__.py").touch()
             parent = parent.parent
-    return {DIST.get(x, x) for x in third | libs}
+    known = metadata.packages_distributions()  # sklearn -> scikit-learn; nothing for the stdlib
+    return {known[x][0] for x in third | libs if x in known}
 
 
 def _requirements(dists: set[str]) -> str:
@@ -181,6 +186,10 @@ def build_schema(p: PackageInput) -> dict[str, Any]:
             col["min"], col["max"] = float(s.min()), float(s.max())
         model_cols.append(col)
     raw = [{**c, "name": c["name"]} for c in model_cols if c["name"] not in derived]
+    # what a value was in training decides how predict.py reads it, not what it looks like there
+    plain = [c["name"] for c in raw if c["type"] != "boolean"]  # BooleanMapper reads any spelling
+    numbers = [c for c in plain if pd.api.types.is_numeric_dtype(p.X_train[c])]
+    text = [c for c in plain if pd.api.types.infer_dtype(p.X_train[c], skipna=True) == "string"]
     raw += [{"name": c, "type": "datetime"} for c in datetime]
     tokens = (
         p.cleaning.get("missing_tokens", [])
@@ -191,8 +200,20 @@ def build_schema(p: PackageInput) -> dict[str, Any]:
     return {
         "task_type": p.task_type, "target": p.target, "classes": best.classes if best else None,
         "model_columns": model_cols, "raw_columns": raw,
-        "cleaning": {"missing_tokens": tokens, "numeric_text_columns": sorted(set(numeric_text)),
-                     "datetime_columns": datetime},
+        "cleaning": {
+            "missing_tokens": tokens,
+            # the target and dropped columns are coerced too, but no new file has to hold them
+            "numeric_text_columns": sorted(set(numeric_text) & {c["name"] for c in raw}),
+            "number_columns": numbers,
+            "text_columns": text,
+            "read_as_text": [c for c in text if p.raw_sample[c].dtype == object],  # codes: 00501
+            "datetime_columns": datetime,
+            "datetime_formats": {
+                a["column"]: a["params"].get("format")
+                for a in audit
+                if a["action"] == "datetime_features"
+            },
+        },
     }  # fmt: skip
 
 
@@ -218,11 +239,17 @@ inference/predict.py         python predict.py --input new.csv --output preds.cs
 inference/app.py             minimal prediction server (pip install fastapi uvicorn)
 inference/requirements.txt   the library versions used in training (Python {py})
 reports/                     report, cleaning log, plan, leaderboard, plots
-config.yaml                  every setting of this run: rerun with the same seed to reproduce it
+config.yaml                  every setting of this run
 
 Quick start
   python -m venv venv && venv/bin/pip install -r inference/requirements.txt
   cd inference && ../venv/bin/python predict.py --input new.csv --output preds.csv
+
+Repeat this run (in the AutoML Forge project)
+  python -m automl_forge.orchestration.flows --local your_file.csv --config config.yaml
+
+PRIVACY
+{privacy}
 
 SECURITY WARNING
 .joblib files are Python pickles. Loading a pickle can run any code it contains.
@@ -230,10 +257,21 @@ Only load model files you made yourself or got from someone you trust.
 """
 
 
+WITH_DATA = """data/ and reports/eda_report.html hold rows of your data. To leave both out, turn off
+"Put the cleaned data in the ZIP"."""
+WITHOUT_DATA = """This ZIP was made without the data, the notebook and the EDA report. What the
+model learned is still here: knn and svm models and KNN imputation keep training rows inside the
+model file, feature_schema.json lists category names and the lowest and highest numbers, and some
+plots show one dot per test row."""
+
+
 def _readme(p: PackageInput) -> str:
     py = f"{sys.version_info.major}.{sys.version_info.minor}"
     title = f"AutoML Forge export: {p.job_id}"
-    return README.format(job_id=p.job_id, rule="=" * len(title), best=p.evaluation.best, py=py)
+    privacy = WITH_DATA if p.output.include_cleaned_data else WITHOUT_DATA
+    return README.format(
+        job_id=p.job_id, rule="=" * len(title), best=p.evaluation.best, py=py, privacy=privacy
+    )
 
 
 # ---- staging -----------------------------------------------------------------------------------
@@ -271,7 +309,7 @@ def _stage(p: PackageInput, stage: Path) -> list[Path]:
     if p.report_dir:
         for fmt in p.output.report_formats:
             _copy(p.report_dir / f"report.{fmt}", reports / f"final_report.{fmt}")
-    if p.output.include_eda_report:
+    if p.output.include_eda_report and p.output.include_cleaned_data:  # its charts hold raw values
         _copy(p.eda_report, reports / "eda_report.html")
     reports.mkdir(exist_ok=True)
     (reports / "cleaning_audit_log.json").write_text(

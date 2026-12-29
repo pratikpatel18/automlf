@@ -24,7 +24,7 @@ Add an ADR whenever a decision is hard to reverse or would surprise a new contri
 | 017 | Outliers are capped, rows are never removed |
 | 018 | Backend-driven menu schema |
 | 019 | Build and test each stage standalone before orchestration |
-| 020 | Plan preview on the light profile, real plan on the training split |
+| 020 | Plan preview on a sample, real plan on all rows |
 | 021 | EDA is descriptive only |
 
 ---
@@ -150,11 +150,11 @@ Add an ADR whenever a decision is hard to reverse or would surprise a new contri
 **Decision:** Phases 7–17 build each agent as pure `core/` code, chained by `scripts/run_local_pipeline.py`. Phase 18 wires all stages into the Prefect DAG at once.
 **Consequences:** Fast unit-by-unit development and tests. The flow is a thin wrapper; the local runner stays as a debugging tool.
 
-## ADR-020 · Plan preview on the light profile, real plan on the training split
-**Status:** Accepted
+## ADR-020 · Plan preview on a sample, real plan on all rows
+**Status:** Accepted; changed in Phase 10
 **Context:** Users want to see decisions before spending compute. Exact decisions need training-split statistics (leakage rule).
-**Decision:** `POST /jobs/plan` resolves the plan from the dataset's light profile (≤ 100k sampled rows). The `preprocess` stage re-resolves with the **same function** on the training split and stores `jobs.resolved_plan`.
-**Consequences:** Instant previews. Borderline auto decisions may differ slightly; the real plan is always shown in Results → Plan & Pipelines.
+**Decision:** `POST /jobs/plan` runs the real Cleaner, Splitter and Preprocessor on at most 50,000 rows. The job runs the **same code** on all rows and stores `jobs.resolved_plan`. (The first version resolved the preview from the stored light profile, which would have been a second implementation.)
+**Consequences:** A preview takes seconds instead of being instant. Up to 50,000 rows it is the real plan; above that, borderline auto decisions may differ slightly. The real plan is always shown in Results → Plan & Pipelines.
 
 ## ADR-021 · EDA is descriptive only
 **Status:** Accepted

@@ -110,6 +110,14 @@ def test_datetime_expands_to_parts():
     assert actions(r, "datetime_features", "when")
 
 
+def test_a_column_that_is_named_like_a_date_part_stays_as_it_is():
+    when = pd.date_range("2023-01-01", periods=N).strftime("%Y-%m-%d")
+    r = clean(base(when=when, when_month=np.arange(N) % 40), "y")
+    assert r.df.columns.is_unique and list(r.df["when_month"]) == [i % 40 for i in range(N)]
+    (a,) = actions(r, "datetime_features", "when")
+    assert "when_day" in a.params["columns"] and "when_month" not in a.params["columns"]
+
+
 def test_datetime_off_drops_the_column():
     r = clean(
         base(when=pd.date_range("2021-01-01", periods=N)),

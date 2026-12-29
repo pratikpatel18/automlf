@@ -1,4 +1,7 @@
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import joblib
 import numpy as np
@@ -80,6 +83,41 @@ def test_every_algorithm_option_value_is_registered():
         allowed = set(get_args(PreprocessingOptions.model_fields[field].annotation)) - {"auto"}
         registered = {o.value for o in registry.options(step)}
         assert allowed <= registered, (step, allowed - registered)
+
+
+def test_the_documented_example_is_a_working_option_with_no_other_change(tmp_path):
+    """MENU_CARD.md §17, run as a new file in processing/steps/: menu, validation, plan, training."""
+    root = Path(__file__).parents[3]
+    doc = (root / "docs" / "MENU_CARD.md").read_text(encoding="utf-8").split("\n## 17.")[1]
+    (tmp_path / "quantile.py").write_text(doc.split("```python")[1].split("```")[0], "utf-8")
+    code = f"""
+import uuid
+import numpy as np, pandas as pd
+from automl_forge.core.processing import steps
+steps.__path__.append({str(tmp_path)!r})
+from automl_forge.core.agents.preprocessor import preprocess
+from automl_forge.core.job_config import JobConfig
+from automl_forge.core.jobplan import plan_job
+from automl_forge.core.menu import build_menu
+from automl_forge.core import registry
+fields = {{f["key"]: f for s in build_menu({{}}, 0, "binary", [])["sections"] for f in s["fields"]}}
+choice = next(c for c in fields["preprocessing.scaling"]["choices"] if c["value"] == "quantile")
+assert choice["label"] == "Quantile (normal)" and choice["help"]
+rng = np.random.default_rng(0)
+df = pd.DataFrame({{"a": rng.lognormal(size=200), "b": rng.normal(size=200)}})
+df["y"] = np.where(df.b + rng.normal(size=200) > 0, "yes", "no")
+cfg = JobConfig(dataset_id=uuid.uuid4(), target="y", preprocessing={{"scaling": "quantile"}},
+                algorithms=["logistic_regression"])
+plan = plan_job(df, cfg)
+assert plan["errors"] == [] and "scaling=quantile" in plan["pipelines"]["logistic_regression"]
+plugin = registry.get("logistic_regression")
+prep = preprocess(df[["a", "b"]], (df.y == "yes").astype(int), {{"a": "numeric", "b": "numeric"}},
+                  "binary", cfg.preprocessing, {{}}, [plugin])
+pipe = prep.make_pipeline(plugin, plugin.build("binary", {{}}, 0)).fit(df[["a", "b"]], df.y == "yes")
+assert "QuantileTransformer" in repr(pipe.named_steps["preprocess"])
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=root)
+    assert run.returncode == 0, run.stderr
 
 
 def test_duplicate_registration_is_rejected():

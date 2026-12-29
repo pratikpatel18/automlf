@@ -11,6 +11,7 @@ shows the same (Failed / Cancelled), but the flow never raises for it.
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -18,11 +19,13 @@ from typing import Any
 
 import structlog
 from prefect import flow, unmapped
+from prefect.settings import PREFECT_API_URL, temporary_settings
 from prefect.states import Cancelled, Failed
 from prefect.task_runners import ThreadPoolTaskRunner
 
 from automl_forge.common.config import Settings, get_settings
 from automl_forge.common.enums import STAGE_ORDER, JobStatus
+from automl_forge.common.errors import InvalidStateTransition
 from automl_forge.core.agents.cleaner import CleaningError
 from automl_forge.core.agents.profiler import ProfileError, TargetError
 from automl_forge.core.agents.splitter import SplitError
@@ -87,7 +90,10 @@ def run_pipeline(state: RunState) -> tuple[JobStatus, str | None]:
         _skip_unstarted(state)
         store.finish(JobStatus.CANCELLED)
         return JobStatus.CANCELLED, None
-    store.start()
+    try:
+        store.start()
+    except InvalidStateTransition:  # cancelled a moment ago, still in the queue
+        return JobStatus.CANCELLED, None
     try:
         for t in (load_task, profile_task, clean_task, split_task, preprocess_task):
             t(state)
@@ -140,13 +146,16 @@ def _runner() -> Any:
 def automl_flow(job_id: str) -> Any:
     settings = get_settings()
     store = DbStore(job_id, settings)
-    spec = store.load_spec()
-    workdir = Path(tempfile.mkdtemp(prefix=f"automl_{job_id}_"))
-    try:
-        state = RunState(spec, store, workdir, settings, settings.mlflow_tracking_uri)
-        return _final(*run_pipeline(state))
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+    with store.working():
+        if store.is_over():  # cancelled (and maybe deleted) while this run waited
+            return Cancelled(message="the job ended before this run started")
+        spec = store.load_spec()
+        workdir = Path(tempfile.mkdtemp(prefix=f"automl_{job_id}_"))
+        try:
+            state = RunState(spec, store, workdir, settings, settings.mlflow_tracking_uri)
+            return _final(*run_pipeline(state))
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
 
 
 @flow(name="automl-flow-local", task_runner=_runner())
@@ -165,17 +174,22 @@ def local_flow(
 
 def main(argv: list[str] | None = None) -> int:
     """`python -m automl_forge.orchestration.flows --local data.csv --target Churn`: the whole
-    flow on one file, no Postgres or MinIO. Results go to `--out` in the artifacts layout."""
+    flow on one file, no Postgres or MinIO. Results go to `--out` in the artifacts layout.
+    `--config config.yaml` instead of `--target` repeats the job of an exported ZIP."""
     import argparse
     import uuid
+
+    import yaml  # type: ignore[import-untyped]
 
     from automl_forge.core.job_config import JobConfig
 
     ap = argparse.ArgumentParser(description=main.__doc__)
     ap.add_argument("--local", type=Path, required=True, metavar="FILE")
-    ap.add_argument("--target", required=True)
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--target")
+    what.add_argument("--config", type=Path, metavar="FILE", help="the config.yaml of a ZIP")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--preset", default="balanced")
+    ap.add_argument("--preset", default="balanced", help="with --target only")
     ap.add_argument("-a", "--algorithm", action="append", metavar="KEY")
     ap.add_argument("--mlflow-uri")
     ap.add_argument("--budget", type=int, metavar="MIN", help="tuning budget in minutes")
@@ -184,16 +198,17 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     out = args.out or Path("runs/flow") / args.local.stem
     body: dict[str, Any] = {"dataset_id": str(uuid.uuid4()), "target": args.target,
-                            "preset": args.preset}  # fmt: skip
+                            "preset": args.preset, "tuning": {}, "evaluation": {}}  # fmt: skip
+    if args.config:
+        body = yaml.safe_load(args.config.read_text(encoding="utf-8"))["config"]
     if args.algorithm:
         body["algorithms"] = args.algorithm
     if args.budget:
-        body["tuning"] = {"budget_minutes": args.budget}
+        body["tuning"]["budget_minutes"] = args.budget
     evaluation = {"metric": args.metric, "cv_folds": args.cv_folds}
-    if any(evaluation.values()):
-        body["evaluation"] = {k: v for k, v in evaluation.items() if v}
-    spec = JobSpec(out.name, JobConfig.model_validate(body), args.target, None, None,
-                   args.local.stem, args.local)  # fmt: skip
+    body["evaluation"].update({k: v for k, v in evaluation.items() if v})
+    cfg = JobConfig.model_validate(body)
+    spec = JobSpec(out.name, cfg, cfg.target, cfg.task_type, None, args.local.stem, args.local)
     store = Store()
     state: Any = local_flow(spec, out, store, args.mlflow_uri, return_state=True)
     for e in store.events:
@@ -204,6 +219,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # `.env` names the Prefect server inside Docker. Outside, Prefect starts a small one of its own,
+    # unless the shell names one (scripts/benchmark.py does).
+    with temporary_settings({PREFECT_API_URL: os.environ.get("PREFECT_API_URL")}):
+        raise SystemExit(main())
 
 __all__ = ["JobSpec", "Settings", "automl_flow", "local_flow", "run_pipeline"]

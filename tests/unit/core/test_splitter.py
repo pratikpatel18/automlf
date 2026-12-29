@@ -115,7 +115,7 @@ def test_drop_vs_warn():
     dropped = split(df, "y", "binary", leakage_action="drop")
     assert dropped.dropped == ["leak"] and not dropped.warnings
     entry = next(a for a in dropped.audit if a.action == "drop_column")
-    assert entry.column == "leak" and entry.decided_by == "user"
+    assert entry.column == "leak" and entry.decided_by == "auto"  # `drop` is the default
     assert "leak" not in apply_split(df, "y", dropped)[0].columns
     kept = split(df, "y", "binary", leakage_action="warn")
     assert kept.dropped == [] and [w["code"] for w in kept.warnings] == ["W-05"]

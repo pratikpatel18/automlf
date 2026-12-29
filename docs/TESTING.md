@@ -7,9 +7,8 @@ Project rule: **no phase is done until its tests pass in CI.** Every phase in [T
 ## 1. Test pyramid
 
 ```
-                 ▲  E2E (≈10)          full compose stack: upload → Menu Card → ZIP → predict.py
-                ▲▲▲ Integration (≈70)  Postgres, MinIO, MLflow, Prefect, API with real services
-             ▲▲▲▲▲▲ Unit + property + leakage (≈450)  pure core/ logic on synthetic DataFrames
+                ▲▲▲ Integration (≈135) Postgres, MinIO, MLflow, Prefect; whole jobs: upload → Menu Card → ZIP → predict
+             ▲▲▲▲▲▲ Unit + property + leakage (≈700)  pure core/ logic on synthetic DataFrames
 ```
 
 | Layer | Tooling | When it runs | Target time |
@@ -17,23 +16,25 @@ Project rule: **no phase is done until its tests pass in CI.** Every phase in [T
 | Unit | pytest, pytest-mock | pre-push + CI | < 2 min |
 | Property | hypothesis | CI | < 3 min |
 | Leakage | pytest, marker `leakage` | CI, **blocking** | < 1 min |
-| Integration | pytest + testcontainers / compose | PRs to `main` | < 8 min |
+| Integration, with whole jobs end to end (§5.14) | pytest on the running compose stack | PRs to `main` | < 8 min |
 | API | httpx `TestClient` | in unit/integration | – |
 | UI | `streamlit.testing.v1.AppTest` | CI | < 1 min |
-| E2E | pytest + compose stack | PRs to `main`, release | < 15 min |
 | Golden | pytest, marker `slow` | nightly + before release | < 10 min |
 | Load (light) | locust (`tests/load/locustfile.py`, `requirements/load.txt`) | Phase 24, manual | – |
 | Security | bandit, pip-audit, gitleaks, trivy, malicious fixtures | CI (`security.yml`) | < 3 min |
 
 ## 2. Coverage targets
 
-| Package | Line | Branch |
+| Package | Lines | Enforced |
 |---|---|---|
-| `core/` | ≥ 90% | ≥ 80% |
-| `services/`, `api/` | ≥ 80% | ≥ 70% |
-| overall | ≥ 80% | – |
+| `core/` | ≥ 90% | in `ci.yml` |
+| overall | ≥ 80% | in `ci.yml`, from the unit, property and leakage tests alone |
+| `services/`, `api/` | ≥ 80% | no: the integration suite covers them, and it runs in its own workflow |
 
-`pytest --cov=automl_forge --cov-branch --cov-fail-under=80`
+```powershell
+pytest -m "not integration and not slow" --cov --cov-fail-under=80
+coverage report --include="src/automl_forge/core/*" --fail-under=90
+```
 
 ## 3. Configuration (`pyproject.toml`)
 
@@ -44,34 +45,22 @@ addopts = "-ra --strict-markers --durations=10"
 markers = [
   "slow: long-running golden/benchmark tests",
   "integration: needs Postgres/MinIO/MLflow/Prefect",
-  "e2e: needs the full docker compose stack",
   "leakage: data-leakage guarantees (blocking)",
 ]
 filterwarnings = ["error::FutureWarning:automl_forge.*"]
 ```
 
 ```powershell
-pytest -m "not integration and not e2e and not slow"   # fast local loop
+pytest -m "not integration and not slow"   # fast local loop
 pytest -m leakage
-pytest -m integration                                   # Docker running
-pytest -m e2e                                           # docker compose -f docker-compose.test.yml up -d first
+pytest -m integration                       # docker compose up -d first
 ```
 
-## 4. Shared fixtures (`tests/conftest.py`)
-- `df_binary`, `df_multiclass`, `df_regression`: built with `make_classification` / `make_regression`, then messed up on purpose:
-  - missing values
-  - an ID column
-  - a constant column
-  - numeric-as-text
-  - a date column
-  - a high-cardinality categorical
-  - placeholder tokens
-  - duplicate rows
-- `job_config_factory(**overrides)`: a valid `JobConfig` (MENU_CARD.md §14) with overrides.
-- `job_ctx(tmp_path)`: `JobContext` with a temp workdir and a controllable cancel flag.
-- `fast_tuning`: budget 5 s, 3 trials, 3 folds.
-- `registry_with_failing_plugin`: adds a plugin that always raises.
-- Integration (session scope): `pg_container`, `minio_container`, `mlflow_server`, `prefect_test_harness`.
+## 4. Shared test data and fixtures
+- `tests/unit/core/test_packager.py`: `raw_frame()`, a small messy table (missing values, number-as-text, dates, categories); the flow and integration tests use it too. Other modules build their own small frames.
+- `tests/plugins.py`: stand-in algorithm plugins. `tests/malicious.py`: the hostile files of SECURITYCHECK.md §4.
+- `tests/unit/ui/conftest.py`: a fake API client with realistic answers.
+- `tests/integration/conftest.py`: `settings` (skips when the stack is down), `migrated_engine` and `db` (a throwaway database per module), `client` (the real app on it). MinIO and MLflow are the ones of the stack, so the teardown removes everything the tests stored there.
 
 ## 5. Test catalogue
 
@@ -116,15 +105,15 @@ pytest -m e2e                                           # docker compose -f dock
 Tests 1–5 are added in Phase 8; test 6 in Phase 11.
 
 ### 5.5 Algorithm & metric registries (Phase 9)
-- Discovery finds all 14 plugins; keys are unique and match MENU_CARD.md §8.
-- **Plugin contract test**, auto-parametrized over every plugin × supported task: `build()` fits on 200 rows; `default_params()` valid; `search_space()` samples valid params (Optuna `FixedTrial`); declared properties consistent.
-- A temp plugin package registers automatically.
+- Discovery finds exactly the algorithms listed in MENU_CARD.md §8, with the same properties.
+- **Plugin contract test**, auto-parametrized over every plugin × supported task: `build()` fits on 200 rows; `default_params()` valid; `search_space()` samples valid params (`study.ask()`); declared properties consistent.
+- The documented example (WALKTHROUGH.md Part C) registers as one new file.
 - Metrics match sklearn references; directions correct; models without `predict_proba` use `decision_function` for AUC.
 
 ### 5.6 Processing options, plan resolver & Menu Card (Phases 8 & 10)
 - Each processing option builds a transformer that fits/transforms on its `applies_to` column type.
 - **Precedence tests:** override > global > auto, for every step.
-- **One test per validation rule V-01…V-16** (expected rule ID in the 422 body) and per warning W-01…W-06.
+- **One test per validation rule V-01…V-16** (expected rule ID in the 422 body) and per warning W-01…W-07.
 - **Combinatorial property test (hypothesis):** random valid `JobConfig`s → `resolve_plan()` succeeds → each pipeline fits on a 300-row fixture.
 - Presets: `quick`, `balanced`, `thorough` are valid for binary, multiclass and regression.
 - Menu schema snapshot test: every registry entry appears; disabled choices carry reasons (e.g. `log1p` for classification).
@@ -163,6 +152,7 @@ Tests 1–5 are added in Phase 8; test 6 in Phase 11.
 - Cancel mid-training → `cancelled` within 30 s.
 - Transient MinIO error (injected) → retried and succeeded.
 - Parallelism: two trainers overlap in time.
+- A worker process killed in the middle of a job → the job turns `failed`; one that still works is left alone.
 
 ### 5.12 API (Phases 3, 4, 10, 19, 22, 23)
 - Auth flows: register, login, refresh rotation, logout, lockout, generic errors.
@@ -173,8 +163,9 @@ Tests 1–5 are added in Phase 8; test 6 in Phase 11.
 ### 5.13 UI (Phases 20–21)
 - `AppTest`: login error; the Menu Card renders every section from a mocked `/options/menu`; choices map to the expected `JobConfig` payload; plan preview shown before Run; results tabs render for a mocked finished job.
 
-### 5.14 E2E (Phases 21, 23, 24)
-1. Register → upload Titanic → `quick` preset → run → leaderboard → download ZIP → run `predict.py`.
+### 5.14 End to end (Phases 21, 23, 24)
+In the integration suite (`test_jobs_api.py`, `test_results_ui.py`, `test_deployments.py`): the real app, flow and storage; a thread stands in for the Prefect worker.
+1. Register → upload → `quick` preset → run → leaderboard → download the ZIP.
 2. House Prices with `target_transform=log1p` and a column override → RMSE reported; override visible in the cleaning log.
 3. Cancel a running job.
 4. A second user cannot see the first user's job.
@@ -195,7 +186,7 @@ Tests 1–5 are added in Phase 8; test 6 in Phase 11.
 2. `mypy src` (strict on `core/`)
 3. Unit + property + leakage with coverage thresholds (§2)
 4. bandit + pip-audit + gitleaks (+ trivy on images in `security.yml`)
-5. Integration + E2E (PRs to `main`)
+5. Integration (PRs to `main`)
 6. Alembic `upgrade head → downgrade base → upgrade head`
 
 ## 7. Definition of Done (every phase)

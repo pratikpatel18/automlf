@@ -1,14 +1,21 @@
 """The flow end to end with the in-memory store (no Postgres / MinIO) under Prefect's test harness."""
 
+import json
+import os
+import subprocess
+import sys
 import threading
 import time
 import uuid
 from pathlib import Path
+from zipfile import ZipFile
 
+import pandas as pd
 import pytest
 from prefect.testing.utilities import prefect_test_harness
 from tests.unit.core.test_packager import raw_frame
 
+from automl_forge.common.config import get_settings
 from automl_forge.core.agents.trainer import ModelResult
 from automl_forge.core.agents.trainer import train_algorithm as real_train
 from automl_forge.core.job_config import JobConfig
@@ -168,6 +175,17 @@ def test_two_trainers_overlap_in_time(csv, tmp_path, monkeypatch):
     assert a0 < b1 and b0 < a1  # the intervals intersect
 
 
+def test_a_job_on_a_sample_of_the_rows_keeps_the_class_shares(tmp_path):
+    pd.DataFrame({"x": range(3_000), "y": ["no"] * 2_900 + ["yes"] * 100}).to_csv(
+        tmp_path / "d.csv", index=False
+    )
+    body = {"dataset_id": str(uuid.uuid4()), "target": "y", "data": {"sample_rows": 1_000}}
+    spec = JobSpec("j", JobConfig.model_validate(body), "y", None, None, file=tmp_path / "d.csv")
+    state = RunState(spec, Store(), tmp_path, get_settings())
+    tasks.load_task.fn(state)
+    assert state.df["y"].value_counts().to_dict() == {"no": 967, "yes": 33}
+
+
 def test_a_bad_target_fails_with_a_readable_message(csv, tmp_path):
     state, store = go(csv, tmp_path, target="nope")
     assert state.is_failed()
@@ -224,3 +242,38 @@ def test_local_cli_runs_the_flow_and_writes_the_artifacts(csv, tmp_path, capsys)
     assert "succeeded" in capsys.readouterr().out
     assert any(out.rglob("*.joblib"))
     assert main(["--local", str(csv), "--target", "nope", "--out", str(tmp_path / "bad")]) == 1
+
+
+def test_an_exported_config_repeats_the_job(csv, tmp_path):
+    """O7: the settings are not the defaults, so a config that is ignored would show."""
+    from automl_forge.orchestration.flows import main
+
+    def leaderboard(out):
+        board = json.loads(next(out.rglob("leaderboard.json")).read_text(encoding="utf-8"))
+        return [(i["algorithm_key"], i["cv_mean"], i["test_score"]) for i in board["items"]]
+
+    first, again = tmp_path / "first", tmp_path / "again"
+    chosen = [
+        "--preset",
+        "quick",
+        "-a",
+        ALGOS[1],
+        "-a",
+        ALGOS[0],
+        "--metric",
+        "f1",
+        "--cv-folds",
+        "3",
+    ]
+    assert main(["--local", str(csv), "--target", "y", *chosen, "--out", str(first)]) == 0
+    with ZipFile(next(first.rglob("*.zip"))) as z:
+        name = next(n for n in z.namelist() if n.endswith("config.yaml"))
+        z.extract(name, tmp_path)
+    # as typed on the host, where `.env` names the Prefect server inside Docker
+    (tmp_path / ".env").write_text("PREFECT_API_URL=http://prefect-server:4200/api")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PREFECT_")}
+    cmd = [sys.executable, "-m", "automl_forge.orchestration.flows"]
+    cmd += ["--local", str(csv), "--config", name, "--out", str(again)]
+    run = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert leaderboard(again) == leaderboard(first) and len(leaderboard(again)) == 2

@@ -1,8 +1,8 @@
 import json
 import re
 import sys
-import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import optuna
@@ -39,11 +39,6 @@ def data(task, n=200, seed=0):
     if task == "multiclass":
         return X, np.digitize(signal, [-0.5, 0.5])
     return X, (signal > 0).astype(int)
-
-
-def test_discovery_finds_all_fourteen_plugins_with_unique_keys():
-    keys = [p.key for p in registry.all_plugins()]
-    assert len(keys) == len(set(keys)) == 14
 
 
 def test_properties_match_menu_card_section_8():
@@ -118,7 +113,7 @@ def test_recommended_sets_exist_and_are_task_specific():
 
 def test_unknown_key_and_duplicate_and_incomplete_plugins():
     with pytest.raises(KeyError, match="Unknown"):
-        registry.get("catboost")
+        registry.get("no_such_model")
     with pytest.raises(ValueError, match="Duplicate"):
         base.register(type(registry.get("ridge")))
     with pytest.raises(TypeError, match="missing"):
@@ -130,39 +125,26 @@ def test_unknown_key_and_duplicate_and_incomplete_plugins():
             def search_space(self, trial, task): ...
 
 
-def test_a_new_plugin_package_registers_automatically(tmp_path, monkeypatch):
+def test_the_documented_example_is_a_plugin_in_one_file(tmp_path, monkeypatch):
+    """WALKTHROUGH.md Part C. CatBoost is not installed here: a stand-in shows what gets built."""
+    doc = (DOCS.parent / "WALKTHROUGH.md").read_text(encoding="utf-8")
+    code = doc.split("### Add a new algorithm")[1].split("```python")[1].split("```")[0]
     pkg = tmp_path / "temp_plugins"
     pkg.mkdir()
     (pkg / "__init__.py").write_text("")
-    (pkg / "dummy.py").write_text(
-        textwrap.dedent(
-            """
-            from sklearn.dummy import DummyClassifier
-            from automl_forge.core.registry.base import AlgorithmPlugin, ExplainerKind, TaskType, register
-
-            @register
-            class DummyPlugin(AlgorithmPlugin):
-                key = "temp_dummy"
-                display_name = "Dummy"
-                description = "test"
-                task_types = {TaskType.BINARY}
-                speed = "very fast"
-                interpretability = "high"
-                needs_scaling = False
-                supports_class_weight = False
-                max_train_rows = None
-                explainer = ExplainerKind.KERNEL
-                def build(self, task, params, seed): return DummyClassifier(**params)
-                def default_params(self, task): return {"strategy": "prior"}
-                def search_space(self, trial, task): return {}
-            """
-        )
+    (pkg / "catboost_plugin.py").write_text(code, encoding="utf-8")
+    fake = SimpleNamespace(
+        CatBoostClassifier=lambda **params: "classifier",
+        CatBoostRegressor=lambda **params: "regressor",
     )
+    monkeypatch.setitem(sys.modules, "catboost", fake)
     monkeypatch.syspath_prepend(str(tmp_path))
     try:
         registry.discover("temp_plugins")
-        assert registry.get("temp_dummy").display_name == "Dummy"
-        assert "temp_dummy" in {p.key for p in registry.for_task("binary")}
+        plugin = registry.get("catboost")
+        assert plugin in registry.for_task("binary") and plugin in registry.for_task("regression")
+        assert plugin.build("binary", plugin.default_params("binary"), 0) == "classifier"
+        assert plugin.build("regression", plugin.default_params("regression"), 0) == "regressor"
     finally:
-        base._PLUGINS.pop("temp_dummy", None)
-        sys.modules.pop("temp_plugins.dummy", None)
+        base._PLUGINS.pop("catboost", None)
+        sys.modules.pop("temp_plugins.catboost_plugin", None)

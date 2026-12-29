@@ -14,6 +14,7 @@ from automl_forge.common.errors import ConflictError, NotFoundError
 from automl_forge.db.models import Dataset, Export, Job, User
 from automl_forge.db.session import get_session
 from automl_forge.services.audit import record_event
+from automl_forge.services.job_service import fail_dead_jobs
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(admin_user)])
 
@@ -61,6 +62,7 @@ def list_jobs(
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
+    fail_dead_jobs(session)
     query = select(Job)
     if status:
         query = query.where(Job.status == status)
@@ -74,6 +76,7 @@ def list_jobs(
 
 @router.get("/stats", response_model=AdminStats)
 def stats(session: Session = Depends(get_session)) -> dict[str, Any]:
+    fail_dead_jobs(session)
     by_status = {
         str(k): int(n)
         for k, n in session.execute(select(Job.status, func.count()).group_by(Job.status))

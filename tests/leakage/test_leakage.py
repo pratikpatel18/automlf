@@ -145,7 +145,7 @@ def test_target_plus_noise_is_detected_on_train_and_dropped(task):
     Xtr, Xte, _, _ = apply_split(df, "y", sp)
     assert "leak" not in Xtr.columns and "leak" not in Xte.columns
     entry = next(a for a in sp.audit if a.action == "drop_column")
-    assert entry.column == "leak" and entry.decided_by == "user" and entry.stage == "split"
+    assert entry.column == "leak" and entry.decided_by == "auto" and entry.stage == "split"
 
 
 def test_honest_pipeline_is_not_suspiciously_good():

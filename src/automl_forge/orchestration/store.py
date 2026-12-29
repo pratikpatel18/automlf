@@ -13,17 +13,19 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from automl_forge.common.config import Settings, get_settings
-from automl_forge.common.enums import STAGE_ORDER, JobStatus
+from automl_forge.common.enums import JOB_TERMINAL, STAGE_ORDER, JobStatus
 from automl_forge.core.agents.trainer import ModelResult
 from automl_forge.core.job_config import JobConfig
 from automl_forge.db.models import (
@@ -35,7 +37,7 @@ from automl_forge.db.models import (
     JobStage,
     ModelRun,
 )
-from automl_forge.db.repositories import JobRepository
+from automl_forge.db.repositories import JobRepository, job_lock
 from automl_forge.db.session import get_engine
 from automl_forge.storage.s3 import S3Storage
 
@@ -171,7 +173,26 @@ class DbStore(Store):
         self._sessions = sessionmaker(get_engine(), expire_on_commit=False)
         self._owner: uuid.UUID | None = None
 
+    @contextmanager
+    def working(self) -> Iterator[None]:
+        """Holds the job's lock during the run. Postgres drops it when this process dies, so the
+        API can tell a dead run from a slow one (`fail_dead_jobs`).
+
+        shortcut: a Postgres restart drops it too, and the run is then given up; add a heartbeat
+        column if jobs have to survive that."""
+        with get_engine().connect() as conn:
+            conn.detach()  # closed for real below, never back in the pool with the lock on it
+            conn.execute(select(func.pg_advisory_lock(job_lock(self.job_id))))
+            conn.commit()  # the lock belongs to the connection, not to the transaction
+            yield
+
     # -- reading ------------------------------------------------------------------------------
+    def is_over(self) -> bool:
+        """The job has ended, or is gone: cancelled in the queue, or given up by the API."""
+        with self._sessions() as s:
+            status = s.scalar(select(Job.status).where(Job.id == self.job_id))
+        return status is None or JobStatus(status) in JOB_TERMINAL
+
     def load_spec(self) -> JobSpec:
         with self._sessions() as s:
             job = s.get(Job, self.job_id)
@@ -200,7 +221,8 @@ class DbStore(Store):
 
     def is_cancelled(self) -> bool:
         with self._sessions() as s:
-            return bool(s.scalar(select(Job.cancel_requested).where(Job.id == self.job_id)))
+            asked = s.scalar(select(Job.cancel_requested).where(Job.id == self.job_id))
+        return bool(asked) or self.is_over()
 
     # -- stages -------------------------------------------------------------------------------
     def _stage(self, s: Session, name: str, **values: Any) -> None:
@@ -403,8 +425,10 @@ class DbStore(Store):
         warnings: list[dict[str, Any]] | None = None,
     ) -> None:
         with self._sessions.begin() as s:
-            repo = JobRepository(s)
-            job = repo.transition(self.job_id, status)
+            job = s.get(Job, self.job_id, with_for_update=True)
+            if job is None or JobStatus(job.status) in JOB_TERMINAL:
+                return  # the API ended it meanwhile
+            JobRepository(s).transition(self.job_id, status)
             job.error = error[:2000] if error else None
             job.best_score = best_score
             job.warnings = warnings or []
