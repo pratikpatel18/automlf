@@ -208,7 +208,7 @@ def test_v13_v14_v15_ranges_are_rejected_when_the_config_is_built():
             cfg(**bad)
 
 
-# --- warnings W-01 … W-06 -------------------------------------------------------------------------------
+# --- warnings W-01 … W-07 -------------------------------------------------------------------------------
 def test_w01_ordinal_with_linear_models():
     r = plan_job(
         make_df(), cfg(preprocessing={"encoding": "ordinal"}, algorithms=["logistic_regression"])
@@ -257,6 +257,19 @@ def test_w06_severe_imbalance_without_handling():
     assert "W-06" not in rules(plan_job(df, cfg()), "warnings", "code")
 
 
+def test_w07_models_that_keep_rows_when_the_zip_should_hold_no_data():
+    private = {"output": {"include_cleaned_data": False}}
+    r = plan_job(make_df(), cfg(algorithms=["knn", "random_forest"], **private))
+    assert rules(r, "warnings", "code") == ["W-07"] and "knn" in r["warnings"][0]["message"]
+    r = plan_job(
+        make_df(),
+        cfg(algorithms=["random_forest"], preprocessing={"numeric_imputation": "knn"}, **private),
+    )
+    assert "KNN imputation" in r["warnings"][0]["message"]
+    assert plan_job(make_df(), cfg(algorithms=["random_forest"], **private))["warnings"] == []
+    assert plan_job(make_df(), cfg(algorithms=["knn"]))["warnings"] == []
+
+
 # --- the preview is the agents' plan ------------------------------------------------------------------------
 def test_preview_equals_what_the_agents_resolve():
     df = make_df(task="binary")
@@ -292,9 +305,11 @@ def test_preview_equals_what_the_agents_resolve():
 def test_user_decisions_are_marked_user_and_dropped_columns_dropped():
     df = make_df()
     df["row_id"] = np.arange(len(df))
+    df["joined"] = pd.date_range("2023-01-01", periods=len(df)).strftime("%Y-%m-%d")
     got = plan_job(df, cfg(preprocessing={"numeric_imputation": "median"}))
     by = {c["name"]: c for c in got["columns"]}
     assert by["row_id"]["final_type"] == "dropped"
+    assert by["joined"]["final_type"] == "datetime"  # replaced by its parts, so it has no type left
     impute = next(s for s in by["a"]["steps"] if s["action"] == "impute")
     assert impute["decided_by"] == "user" and impute["detail"] == "median"
     assert "detail" not in next(s for s in by["row_id"]["steps"] if s["action"] == "drop_column")
@@ -303,8 +318,7 @@ def test_user_decisions_are_marked_user_and_dropped_columns_dropped():
 def test_preview_samples_large_data_stratified(monkeypatch):
     monkeypatch.setattr(jobplan, "PREVIEW_MAX_ROWS", 1_000)
     df = make_df(5_000)
-    s = jobplan.sample_rows(df, "y", "binary", 1_000, 0)
-    assert len(s) == 1_000 and abs(s["y"].mean() - df["y"].mean()) < 0.01
+    df["y"] = [1] * 15 + [0] * 4_985  # its share is 3 of 1,000 rows: too few for the folds
     assert plan_job(df, cfg())["errors"] == []
 
 

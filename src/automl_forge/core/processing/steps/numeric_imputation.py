@@ -22,7 +22,7 @@ for value, label, about, build in [
 register(
     ProcessingOption(
         "missing_indicators", "on", "Add missing-value flags", "One 0/1 column per column that had gaps",
-        NUM, ALL_TASKS, lambda p, s: MissingIndicator(features="missing-only"),
+        NUM, ALL_TASKS, lambda p, s: MissingIndicator(features="missing-only", error_on_new=False),
     )
 )  # fmt: skip
 register(

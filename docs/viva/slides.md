@@ -86,7 +86,7 @@ Wine: 1,177 duplicate rows removed, so test rows do not leak into training.
 
 ## Quality
 
-- 662 unit, property and leakage tests; 126 integration tests on the real stack
+- 705 unit, property and leakage tests; 134 integration tests on the real stack
 - Golden floors for five datasets; 20-user load test, 0 failures
 - Security: bcrypt, rotating refresh tokens, per-user rate limits, upload checks, keys stored as hashes only
 - CI: lint, types, tests, pip-audit, gitleaks, trivy

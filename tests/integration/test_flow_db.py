@@ -3,6 +3,9 @@ The flow runs in this process; Prefect shows it in the UI exactly like a worker 
 
 import hashlib
 import io
+import os
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -27,6 +30,7 @@ from automl_forge.db.models import (
     User,
 )
 from automl_forge.orchestration import flows, store
+from automl_forge.services.job_service import JobService, fail_dead_jobs
 from automl_forge.storage.s3 import S3Storage
 
 pytestmark = pytest.mark.integration
@@ -190,6 +194,65 @@ def test_cancel_requested_in_the_db_stops_a_running_job(env, make_job, migrated_
         assert not any(r.status in ("pending", "running") for r in
                        db.scalars(select(ModelRun).where(ModelRun.job_id == job_id)))  # fmt: skip
     assert elapsed < 90  # cancel is noticed within seconds; the rest is the stages before train
+
+
+def stages_of(db, job_id):
+    rows = db.scalars(select(JobStage).where(JobStage.job_id == job_id))
+    return {s.stage: s.status for s in rows}
+
+
+def test_a_job_whose_worker_was_killed_fails_and_a_living_one_is_left_alone(
+    make_job, migrated_engine
+):
+    job_id, url = make_job(), migrated_engine.url
+    code = """if True:
+        import sys, time
+        from automl_forge.orchestration.store import DbStore
+        s = DbStore(sys.argv[1])
+        with s.working():
+            s.init_stages(), s.start(), s.stage_start("load"), print("up", flush=True)
+            time.sleep(600)
+    """
+    env = {"POSTGRES_HOST": url.host, "POSTGRES_PORT": str(url.port), "AUTOML_DB": url.database,
+           "AUTOML_DB_USER": url.username, "AUTOML_DB_PASSWORD": url.password}  # fmt: skip
+    worker = subprocess.Popen(
+        [sys.executable, "-c", code, str(job_id)],
+        env={**os.environ, **env}, stdout=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        assert worker.stdout.readline().strip() == "up"
+        with Session(migrated_engine) as db:
+            fail_dead_jobs(db)
+            assert db.get(Job, job_id).status == "running"  # busy, however long it takes
+            worker.kill()
+            worker.wait(timeout=30)
+            deadline = time.monotonic() + 30
+            while db.get(Job, job_id, populate_existing=True).status == "running":
+                assert time.monotonic() < deadline, "the dead worker was never noticed"
+                fail_dead_jobs(db)
+            job = db.get(Job, job_id)
+            assert job.status == "failed" and "worker stopped" in job.error and job.finished_at
+            st = stages_of(db, job_id)
+            assert st["load"] == "failed" and set(list(st.values())[1:]) == {"skipped"}
+    finally:
+        worker.kill()
+
+
+def test_a_run_whose_job_was_cancelled_or_deleted_in_the_queue_does_nothing(
+    env, make_job, migrated_engine
+):
+    cancelled, deleted = make_job(), make_job()
+    with Session(migrated_engine, expire_on_commit=False) as db:
+        jobs = JobService(db, env, S3Storage(env))
+        for job_id in (cancelled, deleted):
+            owner = db.get(User, db.get(Job, job_id).owner_id)
+            assert jobs.cancel(owner, job_id, None, None).status == "cancelled"
+        jobs.delete(owner, deleted, None, None)
+    for job_id in (cancelled, deleted):
+        assert run_flow(migrated_engine, job_id)[0].type.value == "CANCELLED"
+    with Session(migrated_engine) as db:
+        assert db.get(Job, cancelled).status == "cancelled" and db.get(Job, deleted) is None
+        assert db.get(Job, cancelled).started_at is None
 
 
 def test_a_bad_target_fails_the_job_with_a_message_and_skips_the_rest(

@@ -1,5 +1,7 @@
 name: automl-forge
 # Images are pinned by digest (S-INF-4); Dependabot proposes the updates.
+# Only the dashboard and the model server listen on the network. MLflow and Prefect have no login, so
+# they (and MinIO and the API) are published on this machine's loopback only.
 x-app: &app
   env_file: .env
   restart: unless-stopped
@@ -32,7 +34,7 @@ services:
     image: chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     command: server /data --console-address ":9001"
     environment: { MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}" }
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     volumes: [miniodata:/data]
     healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
     restart: unless-stopped
@@ -52,7 +54,7 @@ services:
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri postgresql://mlflow:${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow
       --artifacts-destination s3://${S3_BUCKET_MLFLOW} --serve-artifacts
-    ports: ["5000:5000"]
+    ports: ["127.0.0.1:5000:5000"]
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
@@ -67,7 +69,7 @@ services:
     command: prefect server start --host 0.0.0.0
     environment:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:${PREFECT_DB_PASSWORD}@postgres:5432/prefect
-    ports: ["4200:4200"]
+    ports: ["127.0.0.1:4200:4200"]
     depends_on: { postgres: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:4200/api/health')"]
@@ -79,12 +81,27 @@ services:
 
   api:
     build: { context: ., dockerfile: docker/api/Dockerfile }
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    # Caddy, and the dashboard behind it, send the visitor's address in X-Forwarded-For (sign-in limit).
+    # Trusting it from any peer is safe only because the port is not open to the network.
+    # One process: of several, uvicorn kills any that stalls for 5 s, as happens on a small laptop
+    # when a job starts. docker-compose.prod.yml sets WEB_CONCURRENCY for more.
+    command: [uvicorn, "automl_forge.api.main:app", --host, 0.0.0.0, --port, "8000",
+              --proxy-headers, --forwarded-allow-ips, "*"]
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
     environment: { SERVE_URL: "http://serve:8100" }  # the drift call to the model server
     healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval: 10s, retries: 6 }
+    <<: [*app, *readonly]
+
+  cleanup:                                 # really removes what users deleted (DATABASE.md §6)
+    build: { context: ., dockerfile: docker/api/Dockerfile }
+    command: ["sh", "-c", "while true; do python -m scripts.cleanup_storage; sleep 86400; done"]
+    init: true                             # or `sleep` would ignore the stop signal
+    depends_on:
+      api: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
     <<: [*app, *readonly]
 
   worker:                                  # Prefect process worker on pool automl-pool

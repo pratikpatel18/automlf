@@ -65,7 +65,7 @@ Trust boundaries:
 - [x] **S-OUT-3** ZIP built from server-generated files with fixed internal paths (no zip-slip). *Verify:* entry-list test.
 - [x] **S-OUT-4** ZIP `README.txt` and the model card warn that joblib files execute code and must only be loaded from trusted sources.
 - [x] **S-OUT-5** ZIP SHA-256 stored and shown.
-- [x] **S-OUT-6** `output.include_cleaned_data=false` produces a ZIP without any data rows. *Verify:* test.
+- [x] **S-OUT-6** `output.include_cleaned_data=false` produces a ZIP without the data, the notebook and the EDA report. What a model keeps by itself (svm, knn, KNN imputation) is warned about before the run (W-07) and in the ZIP's README. *Verify:* test.
 
 ### 2.6 Execution safety
 - [x] **S-EX-1** No `eval`, `exec`, `pickle.loads` or `yaml.load` (unsafe) on user input. *Verify:* bandit + ruff `S` rules.
@@ -100,9 +100,9 @@ Trust boundaries:
 - [x] **S-DEP-4** Actions pinned to commit SHAs; `permissions: contents: read` by default.
 
 ### 2.11 Privacy
-- [x] **S-PRIV-1** Deleting datasets/jobs removes MinIO objects and MLflow runs (cleanup script). *Verify:* storage listing after delete.
+- [x] **S-PRIV-1** Deleting datasets/jobs removes MinIO objects, drift reports and MLflow's copy of the models (the last with the daily cleanup). *Verify:* `test_cleanup.py`.
 - [ ] **S-PRIV-2** Insight Agent payload has aggregates only. *Verify:* unit test on the payload. *Not applicable yet:* there is no Insight Agent; check again if one is added.
-- [ ] **S-PRIV-3** Prediction logs ≤ 30 days; audit events ≤ 180 days. *Partly:* `scripts/cleanup_storage.py` purges audit events (180 d), prediction logs (30 d) and refresh tokens (7 d); the audit and token purge are tested; the prediction-log purge is still untested.
+- [x] **S-PRIV-3** Prediction logs ≤ 30 days; audit events ≤ 180 days. The `cleanup` service runs `scripts/cleanup_storage.py` daily; it purges audit events (180 d), prediction logs (30 d) and refresh tokens (7 d). *Verify:* `test_cleanup.py`, `test_deployments.py`.
 - [x] **S-PRIV-4** Report and model card include a personal-data handling note.
 
 ### 2.12 Logging & monitoring
@@ -147,11 +147,12 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy imag
 | pillow 11.3 and streamlit 1.40 (about 57 advisories) | streamlit 1.40 pins pillow<12; the audit of `ui.txt` is report-only in CI | Dashboard container; it does not process uploaded images | a newer Streamlit |
 | lightgbm 4.6.0 (CVE-2026-92786, no fixed version published) | out-of-bounds write when a crafted model file is used for SHAP; 4.7.0 is affected too | Worker and model server; they only load models the app trained, and model uploads are refused (S-UP-5) | an upstream fix |
 | pillow 13.0.0 in `base.txt` (CVE-2026-137940, no fixed version published) | integer overflow crash in `ImageMath`; pulled in by other packages | API and worker; our code never calls `ImageMath` | an upstream fix |
-| MLflow server 2.17 (21 advisories, 6 critical) | 3.x is a major upgrade of the tracking server and its database | Not reachable from outside: no published port in prod (127.0.0.1 only, for an SSH tunnel); only the API, worker and model server talk to it | Upgrade the `mlflow` image to 3.x with a database migration |
+| MLflow server 2.17 (21 advisories, 6 critical) | 3.x is a major upgrade of the tracking server and its database | Not reachable from outside: published on 127.0.0.1 only, in dev and prod (`test_compose.py`); only the API, worker, cleanup and model server talk to it | Upgrade the `mlflow` image to 3.x with a database migration |
 | S-UP-7 parse timeout | no wall-clock limit on parsing; memory and size are bounded (row/column limits, 200 MB) | Worker CPU time | a subprocess with a timeout in `core/loaders.py` |
 | S-INF-1…5, S-DEP-1, S-AZ-4 | Phase 23/24 | | |
 | `security.yml`, Dependabot, gitleaks in CI | written, never run on GitHub | | first push |
-| Rate limits | counters live in memory per worker process | Limits are about 2x looser with 2 workers | A shared store (Redis) before more workers or hosts. Behind Caddy the client IP now comes from `X-Forwarded-For` (`--proxy-headers`, verified in the Phase 24 rehearsal) |
+| Rate limits | counters live in memory per worker process | Limits are about 2x looser in prod, which runs 2 workers | A shared store (Redis) before more workers or hosts. The client IP comes from `X-Forwarded-For` (`--proxy-headers`), which Caddy sets and the dashboard passes on when `BEHIND_PROXY` is set. Without a proxy anyone could write that header, so it is ignored and the dashboard's visitors share one sign-in limit |
+| Account lockout | 5 wrong passwords lock an account for 15 minutes, whoever types them | Someone who knows an email address can keep its owner out | Accepted: the lock is what stops guessing one password from many addresses |
 
 ## 6. Sign-off
 

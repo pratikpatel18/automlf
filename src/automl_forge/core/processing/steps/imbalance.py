@@ -5,9 +5,6 @@ from automl_forge.core.processing.registry import CLASSIFICATION, ProcessingOpti
 
 C = CLASSIFICATION
 register(
-    ProcessingOption("imbalance", "none", "None", "No rebalancing", ("all",), C, lambda p, s: None)
-)
-register(
     ProcessingOption(
         "imbalance", "class_weight", "Class weights", "Weight classes inversely to their size",
         ("all",), C, lambda p, s: None,  # applied to the estimator, not a pipeline step
@@ -25,3 +22,6 @@ register(
         ("all",), C, lambda p, s: RandomUnderSampler(random_state=s),
     )
 )  # fmt: skip
+register(
+    ProcessingOption("imbalance", "none", "None", "No rebalancing", ("all",), C, lambda p, s: None)
+)

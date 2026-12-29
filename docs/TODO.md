@@ -208,7 +208,7 @@ pre-commit install; pytest
 - ☑ Complete `JobConfig` (MENU_CARD.md §14) with `extra="forbid"` and preset default filling
 - ☑ `core/menu.py`: menu schema builder (sections, fields, choices, help, defaults, recommendations, disabled reasons) + built-in presets (MENU_CARD.md §3)
 - ☑ Menu recommendations from the light profile (skew, outlier %, cardinality: already stored since Phase 5)
-- ☑ All validation rules V-01…V-16 and warnings W-01…W-06 (V-16 checked by the job service in Phase 19)
+- ☑ All validation rules V-01…V-16 and warnings W-01…W-06, later W-07 (V-16 checked by the job service in Phase 19)
 - ☑ `GET /options/menu`, `/presets` CRUD (`menu_presets` table), `POST /jobs/plan`
 - 🧪 TESTING.md §5.6 (one test per rule and warning, presets × tasks, menu snapshot, preview = agent plan, preset CRUD + IDOR)
 - 🔍 Call `/options/menu` and `/jobs/plan` for Telco with the WALKTHROUGH overrides; output matches MENU_CARD.md §16
@@ -232,7 +232,7 @@ pre-commit install; pytest
 **Done when:** tuning never exceeds its budget and never does worse than the defaults.
 
 ## Phase 13 — MLflow tracking + model registry
-- ☑ `tracking/mlflow_client.py`: experiment `job-<id>`, parent run per algorithm, nested trials, params/metrics/tags, `log_model` with signature + input example
+- ☑ `tracking/mlflow_client.py`: experiment `job-<id>`, parent run per algorithm, nested trials, params/metrics/tags, `log_model` with a signature (no input example: it would store rows of the data)
 - ☑ Registry helper: register the best model and set alias `champion` (used in Phase 14)
 - ☑ Graceful degradation if MLflow is down
 - ☑ 🧪 TESTING.md §5.7 (MLflow integration)
@@ -306,7 +306,7 @@ pre-commit install; pytest
 - ☑ Jobs page (history, status filter, rerun, cancel, delete); Job Progress (stage tracker, per-model trials, Cancel, refresh every 2 s)
 - ☑ Results page with the 8 sections of FR-10.2 (a radio, so only the chosen one is fetched and drawn); downloads link made on click only
 - 🧪 §5.13 results sections (unit, fake API) + E2E 1–4 on a real run (`tests/integration/test_results_ui.py`; E2E 2 = House Prices with `log1p` and a `LotFrontage` override shown in the cleaning log)
-- 🔍 Telco demo walked in headless Chrome against the compose stack (screenshots, ZIP link downloaded). ☐ No recorded video; ☐ not yet tried by a non-technical person
+- 🔍 Telco demo walked in headless Chrome against the compose stack (screenshots, ZIP link downloaded). No recorded video (decision 2026-12-30: a saved HTML report is the backup); ☐ not yet tried by a non-technical person
 
 **Done when:** the full demo works in the browser. **Tag `v0.9.0-mvp`.**
 
@@ -336,7 +336,7 @@ pre-commit install; pytest
 - ☑ Light load test, 20 users for 90 s, 3 parallel jobs: 0 failures in 1,657 requests, reads p50 ≈ 50 ms / p95 ≤ 460 ms, plan p95 2.2 s, upload p95 4.5 s, 3/3 jobs succeeded. Found and fixed: plan preview 13 s p50 under load (date detection parsed every text value; now 0.57 s)
 - ☑ **Cloud: prepared, not deployed** (decision 2026-12-20: the viva demo runs on the laptop; a VM is optional, for a public link). `Caddyfile`, `docker-compose.prod.yml`, `scripts/backup.sh`. Local rehearsal with `*.localhost` names: the four sites answer over HTTPS, HTTP redirects (308), 8000/8501/8100/9000/9001 refused, MLflow and Prefect on loopback only, the audit row records the client IP (not Caddy's, not a spoofed `X-Forwarded-For`), deploy → `curl.exe` predict from PowerShell → 401 on a wrong key → drift → report downloaded through the files site. Backup ran and its app DB dump restored with matching counts. Found and fixed: the Caddyfile did not parse; the public URLs stayed on dev values. Not done, by choice: cloud VM, DNS and Let's Encrypt, `nmap` from outside (DEPLOYMENT.md §5 has the steps)
 - ◐ README: four screenshots (`scripts/screenshots.py`, Edge via Playwright), Mermaid architecture diagram, benchmark and load-test results; CHANGELOG ordered and `release.yml` publishes the whole Unreleased section. ☐ GIF; ☐ rename Unreleased to 1.0.0 when tagging
-- ◐ Viva kit: timed 10-minute script + likely questions (WALKTHROUGH Part A), Marp slides `docs/viva/slides.md`. ☐ backup video, ☐ rehearse "add CatBoost" and "add quantile scaling" live
+- ◐ Viva kit: timed 10-minute script + likely questions (WALKTHROUGH Part A), Marp slides `docs/viva/slides.md`. No backup video (decision 2026-12-30: the saved HTML report of a finished job instead). ☐ Rehearse "add CatBoost" and "add quantile scaling" live (both work in the browser, checked 2026-12-30)
 - 🔍 Fresh-machine test: clone → compose up → demo. ☑ Passed from a fresh clone with an empty Docker cache for these layers: images built in 17 min on this connection (mostly downloads), setup + Titanic job + ZIP + `predict.py` in 2 min. Over the 15-minute target on a slow network. Found and fixed: `.env.example`'s `DEMO_PASSWORD=change-me` failed the 10-character policy, so the demo user was never created
 
 **Done when:** tag **`v1.0.0`**, the repo is recruiter-ready, and the demo runs from a fresh clone. (A public demo URL was dropped on 2026-12-20: cloud is prepared, not deployed.)

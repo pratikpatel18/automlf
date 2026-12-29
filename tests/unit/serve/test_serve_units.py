@@ -85,6 +85,13 @@ def test_drift_ignores_columns_missing_from_the_logs_and_mixed_types():
     assert summary["dataset_drift"] is False and "<html" in html[:500].lower()
 
 
+def test_a_numeric_category_with_a_gap_in_the_logs_is_not_drift():
+    schema = {**SCHEMA, "raw_columns": [{"name": "grade", "type": "categorical"}]}
+    ref = pd.DataFrame({"grade": [1, 2] * 50})
+    cur = pd.DataFrame({"grade": [1, 2, None] * 20})  # the gap turns 1 into 1.0
+    assert make_report(ref, cur, schema)[0]["drifted_columns"] == []
+
+
 def test_predict_module_is_the_exported_predict_py():
     mod = predict_module()
     assert predict_module() is mod and callable(mod.predict_frame) and callable(mod.prepare)

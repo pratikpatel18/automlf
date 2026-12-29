@@ -4,11 +4,12 @@ Works on in-memory copies only; the input frame is never modified.
 """
 
 import re
-import warnings
 from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from automl_forge.core.transformers.datetime_features import datetime_format, parse_datetimes
 
 DEFAULT_MISSING_TOKENS = ("", "NA", "N/A", "null", "?", "-")
 _BOOL_PAIRS = ({"0", "1"}, {"true", "false"}, {"yes", "no"}, {"y", "n"})
@@ -41,12 +42,9 @@ def _is_datetime_text(s: pd.Series) -> bool:
         return False
     if _num_parse_ratio(s) >= 0.95:  # years or codes stored as text stay numeric
         return False
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        if pd.to_datetime(s.head(20), errors="coerce", utc=True).notna().mean() < 0.5:
-            return False  # shortcut: trusts the first 20 values; a column needs 90% to pass
-        parsed = pd.to_datetime(s, errors="coerce", utc=True)
-    return bool(parsed.notna().mean() >= 0.9)
+    if parse_datetimes(s.head(20), datetime_format(s.head(20))).notna().mean() < 0.5:
+        return False  # shortcut: trusts the first 20 values; a column needs 90% to pass
+    return bool(parse_datetimes(s, datetime_format(s)).notna().mean() >= 0.9)
 
 
 def _is_float_text(nn: pd.Series) -> bool:
@@ -151,12 +149,8 @@ def typed_series(s: pd.Series, inferred: str) -> pd.Series:
     """In-memory analysis copy: numeric text parsed to float, datetime text parsed to UTC."""
     if inferred == "numeric" and s.dtype == object:
         return pd.to_numeric(s, errors="coerce")
-    if inferred == "datetime" and not pd.api.types.is_datetime64_any_dtype(s):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            return pd.to_datetime(s, errors="coerce", utc=True)
     if inferred == "datetime":
-        return s if s.dt.tz is not None else s.dt.tz_localize("UTC")
+        return parse_datetimes(s, datetime_format(s))
     return s
 
 

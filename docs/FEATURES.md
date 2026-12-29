@@ -34,7 +34,7 @@ Each feature has acceptance criteria (AC) and the phase that delivers it ([TODO.
 | C6 | Algorithm checklist filtered by task, with speed/interpretability badges | P0 | 9, 10 | Regression hides logistic_regression / naive_bayes |
 | C7 | Tuning mode, budget, max trials | P0 | 10, 12 | `defaults_only` → exactly 1 trial per algorithm |
 | C8 | Metric dropdown with task defaults | P0 | 9, 10 | Binary default ROC AUC; regression default RMSE |
-| C9 | Explainability & output options | P1 | 10, 15, 17 | `include_cleaned_data=false` → no `data/` folder in the ZIP |
+| C9 | Explainability & output options | P1 | 10, 15, 17 | `include_cleaned_data=false` → no `data/` folder, notebook or EDA report in the ZIP |
 | C10 | Plan preview (dry run) | P0 | 10 | Shows per-column steps + reasons + pipelines; no compute job started |
 | C11 | Validation V-01…V-16 with rule IDs | P0 | 10 | One test per rule |
 | C12 | Saved personal presets | P1 | 10 | Save → reuse → same config |
@@ -124,7 +124,7 @@ Each feature has acceptance criteria (AC) and the phase that delivers it ([TODO.
 | K2 | Model card | P1 | 16 | Generated per job |
 | K3 | **One-click ZIP** | P0 | 17, 19 | Layout matches ARCHITECTURE.md §7 per `output.*` |
 | K4 | Inference kit | P0 | 17 | `predict.py` works in a fresh venv |
-| K5 | Reproducible `config.yaml` | P1 | 17 | Rerun reproduces scores within ±0.005 |
+| K5 | Reproducible `config.yaml` | P1 | 17 | `flows --config config.yaml` repeats the job with the same scores (O7) |
 | K6 | ZIP checksum | P2 | 17 | SHA-256 shown in the UI |
 
 ## L. Deployment & monitoring (project brief item 14, optional)

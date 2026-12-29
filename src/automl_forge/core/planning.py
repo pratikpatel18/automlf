@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Protocol
 
 from automl_forge.core.context import AuditEntry
+from automl_forge.core.processing.registry import options
 from automl_forge.core.schemas import ColumnOverride, PreprocessingOptions
 
 By = Literal["user", "auto", "system"]
@@ -26,8 +27,8 @@ AUTO_SKEW = 1.0
 AUTO_MISSING_INDICATOR = 0.05
 AUTO_CAT_MISSING = 0.05
 SMOTE_MIN_MINORITY = 6
-NUMERIC_IMPUTE = {"mean", "median", "most_frequent", "constant_zero", "knn"}
-CATEGORICAL_IMPUTE = {"most_frequent", "constant_missing"}
+NUMERIC_IMPUTE = {o.value for o in options("numeric_imputation")}
+CATEGORICAL_IMPUTE = {o.value for o in options("categorical_imputation")}
 
 
 class PluginLike(Protocol):
@@ -229,8 +230,8 @@ def _column_plan(
             )
         else:
             ind = Decision(o.missing_indicators, "user", f"Global choice: {o.missing_indicators}")
-        if o.skew_transform == "yeo_johnson" and skew > AUTO_SKEW:
-            sk = Decision("yeo_johnson", "user", f"|skew| {skew:.2f} > {AUTO_SKEW:g}")
+        if o.skew_transform != "none" and skew > AUTO_SKEW:
+            sk = Decision(o.skew_transform, "user", f"|skew| {skew:.2f} > {AUTO_SKEW:g}")
         else:
             sk = Decision(
                 "none",

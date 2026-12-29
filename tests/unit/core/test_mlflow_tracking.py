@@ -31,11 +31,11 @@ def test_parent_run_has_one_nested_run_per_trial(tracked):
     assert parent.data.tags["algorithm"] == "logistic_regression"
 
 
-def test_model_is_logged_with_signature_and_input_example(tracked):
+def test_model_is_logged_with_a_signature_but_no_rows_of_the_data(tracked):
     _, _, run_id = tracked
     info = mlflow.models.get_model_info(f"runs:/{run_id}/model")
     assert info.signature is not None
-    assert info.saved_input_example_info is not None
+    assert info.saved_input_example_info is None
 
 
 def test_register_champion_sets_the_alias(tracked):

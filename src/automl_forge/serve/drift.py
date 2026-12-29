@@ -7,6 +7,8 @@ from evidently import ColumnMapping
 from evidently.metric_preset import DataDriftPreset
 from evidently.report import Report
 
+from automl_forge.core.transformers.category_text import category_text
+
 MIN_CURRENT_ROWS = 10
 
 
@@ -38,8 +40,8 @@ def make_report(
     for df in (ref, cur):
         for c in numeric:
             df[c] = pd.to_numeric(df[c], errors="coerce")
-        for c in categorical:
-            df[c] = df[c].map(lambda v: None if pd.isna(v) else str(v)).astype(object)
+        if categorical:
+            df[categorical] = category_text(df[categorical])
     report = Report(metrics=[DataDriftPreset()])
     report.run(
         reference_data=ref,

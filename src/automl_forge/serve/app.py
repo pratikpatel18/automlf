@@ -161,6 +161,7 @@ def create_app() -> FastAPI:
                 predictions.append({"value": float(value)})
         missing = [n for n in notes if "is missing" in n]
         warnings = [f"{len(missing)} missing columns filled as NaN"] if missing else []
+        warnings += [n for n in notes if n not in missing]
         latency = round((time.perf_counter() - started) * 1000, 1)
         session.add_all(
             PredictionLog(

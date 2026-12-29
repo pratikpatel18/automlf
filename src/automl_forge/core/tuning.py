@@ -124,7 +124,12 @@ def tune(
     def progress(_: optuna.Study, frozen: optuna.trial.FrozenTrial) -> None:
         if spec.on_trial:
             done = out.n_trials + len(study.trials)
-            spec.on_trial(done, max(best_mean, *(_signed(t, sign) for t in study.trials)))
+            tried = [
+                t.value
+                for t in study.trials
+                if t.state == optuna.trial.TrialState.COMPLETE and t.value is not None
+            ]  # already signed: higher is better
+            spec.on_trial(done, sign * max([sign * best_mean, *tried]))
 
     study.optimize(
         objective,

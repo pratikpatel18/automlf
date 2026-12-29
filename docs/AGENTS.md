@@ -78,7 +78,7 @@ Implementation notes (Phase 18):
 ## 2. Ingestion Agent — stage `load` (Phase 4)
 - Loads the dataset Parquet.
 - Applies `data.exclude_columns` (`decided_by=user`).
-- Applies `data.sample_rows` as a stratified sample for classification, random for regression (`decided_by=user`).
+- Applies `data.sample_rows` as a stratified sample for classification, random for regression (`decided_by=user`). A rare class keeps at least 20 rows (or all it has), so sampling never makes it untrainable. The plan preview draws the same rows (up to its own limit of 50,000).
 - Downcasts numeric dtypes.
 - Verifies the target exists.
 - Enforces limits: `MAX_ROWS` = 1,000,000 and `MAX_COLS` = 500 (already checked at upload; re-checked defensively).
@@ -92,7 +92,7 @@ Implementation notes (Phase 18):
 |---|---|
 | `constant` | ≤ 1 distinct non-missing value |
 | `boolean` | exactly 2 distinct values within {0/1, true/false, yes/no, y/n} (case-insensitive) |
-| `datetime` | datetime dtype, or object column where ≥ 90% of non-missing values parse with `pd.to_datetime` **and** < 95% parse as numbers (so years or codes stored as text stay numeric) |
+| `datetime` | datetime dtype, or object column where ≥ 90% of non-missing values parse as dates **and** < 95% parse as numbers (so years or codes stored as text stay numeric). The format is guessed from the first value, once month first and once day first; the guess that fits more of the column wins. Times with a zone become UTC |
 | `id_like` | unique ratio ≥ 0.95 AND either (text with average length ≤ 50) or (integer AND (name matches `id`, `uuid`, `key`, `code`, `no`, `number` as a word/suffix OR values are strictly monotonic)). Floats are never ID-like, including decimals stored as text |
 | `text` | object, average length > 50 chars, unique ratio ≥ 0.5 |
 | `numeric` | numeric dtype with > 10 unique values, or text where ≥ 95% of non-missing values parse as numbers |
@@ -170,7 +170,7 @@ Implementation notes (Phase 7):
 - **Leakage suspects** are computed on **training rows only**:
   - a numeric feature with |corr| > 0.98 to the target, or
   - a single feature that predicts the target with > 0.99 accuracy (classification) or R² > 0.98 (regression), using a depth-3 decision tree.
-- Action follows `cleaning.leakage_suspects`: `drop` (default, `decided_by=user` because it's a menu choice) or `warn` (W-05).
+- Action follows `cleaning.leakage_suspects`: `drop` (the default, so `decided_by=auto`) or `warn` (`decided_by=user`, W-05).
 - Checks V-03 (class counts per fold) and V-10 (SMOTE feasibility) on the real split.
 - **Output:** `split_indices.json` + audit entry `split` (`decided_by=system`, train/test sizes, stratified, seed).
 
@@ -182,7 +182,7 @@ Implementation notes (Phase 7):
 5. Returns a **pipeline factory** `make_pipeline(plugin) -> Pipeline` in the order of MENU_CARD.md §6. Each trainer gets a fresh, unfitted pipeline. Model-dependent auto rules (scaling, outlier capping, class weights vs SMOTE) are resolved per plugin.
 
 Implementation notes (Phase 8):
-- `resolve_plan(stats, options, overrides, task_type, plugins, cv_folds=5)` takes the stats dict described at the top of `core/planning.py`; the plan preview (Phase 10) must build the same dict from the light profile. `plugins` need only `key`, `needs_scaling`, `supports_class_weight` (and optionally `explainer`).
+- `resolve_plan(stats, options, overrides, task_type, plugins, cv_folds=5)` takes the stats dict described at the top of `core/planning.py`; the plan preview builds it the same way, from the training split of its sample. `plugins` need only `key`, `needs_scaling`, `supports_class_weight` (and optionally `explainer`).
 - Splitter: the single-feature tree test uses *balanced* accuracy (> 0.99) so that an extremely imbalanced target is not flagged by every column; it looks at no more than 50,000 training rows (`shortcut:`). Categorical features are tested through their integer codes.
 - Missing-value flags are a separate `MissingIndicator` branch (not `add_indicator`), so cappers and scalers never touch them.
 - Columns with identical choices are grouped into one transformer branch. KNN imputation therefore sees only the columns of its group.
@@ -290,9 +290,9 @@ Implementation notes (Phase 16):
 Implementation notes (Phase 17):
 - `build_package(PackageInput, out_dir)` stages the folder, self-tests it, zips it and returns the path, the SHA-256 and the entry list. It does no upload and no `exports` row: that belongs to the Prefect task (Phase 18). The staging folder is always removed, and a failed self-test leaves no ZIP.
 - **Pickles need `automl_forge`.** The pipeline refers to classes such as `BooleanMapper`, so the ZIP vendors the modules a pickle names (found by scanning it) plus their `automl_forge` imports into `inference/automl_forge/`, with empty `__init__.py` files. `predict.py` puts that folder first on `sys.path`. Third-party libraries the pickle needs (xgboost, lightgbm, imbalanced-learn) are detected the same way and pinned.
-- **Cleaning at inference.** Cleaning runs before the split, so the pipeline expects cleaned columns. `feature_schema.json` carries the recipe `predict.py` repeats on raw rows: missing-value tokens, columns that were parsed from numeric text, and datetime columns with their parts. Extra columns are ignored; missing columns become NaN with a warning on stderr. Rows are not dropped and duplicates are not removed.
+- **Cleaning at inference.** Cleaning runs before the split, so the pipeline expects cleaned columns. `feature_schema.json` carries the recipe `predict.py` repeats on raw rows: missing-value tokens, the columns that were read as numbers, those read as text (such as a 0/1 column set to Categorical), and datetime columns with their format and parts. `predict.py` reads a CSV like the upload does: only an empty cell is missing, so a category may be called "None". Extra columns are ignored; missing columns become NaN, and a value that is not the number or date its column needs counts as missing, both with a warning on stderr. Rows are not dropped and duplicates are not removed.
 - **Self-test:** a subprocess runs `inference/predict.py` on 5 raw rows with `AUTOML_SELFTEST=1`, which makes `predict.py` fail if any `automl_forge` module came from outside the ZIP, so a developer install cannot hide a missing vendored module. It also checks the row count, empty predictions and probabilities summing to 1.
-- Not covered: the `Dockerfile` is not built in tests; `app.py` is only smoke-tested by hand; forced-categorical columns and a `datetime` parse of unusual formats are not replayed exactly (the self-test and a parity unit test cover the common cases).
+- Not covered: the `Dockerfile` is not built in tests; `app.py` is only smoke-tested by hand.
 
 ## 12. Insight Agent — inside stage `report` (bonus phase B1, optional)
 - Enabled by `INSIGHT_AGENT_ENABLED=true` + provider credentials.

@@ -52,6 +52,12 @@ class S3Storage:
     def delete(self, bucket: str, key: str) -> None:
         self._c.delete_object(Bucket=bucket, Key=key)
 
+    def delete_folder(self, bucket: str, folder: str) -> None:
+        pages = self._c.get_paginator("list_objects_v2")
+        for page in pages.paginate(Bucket=bucket, Prefix=f"{folder}/"):
+            for obj in page.get("Contents", []):
+                self.delete(bucket, obj["Key"])
+
     def presign(self, bucket: str, key: str, expires: int | None = None) -> str:
         return self._public.generate_presigned_url(
             "get_object",

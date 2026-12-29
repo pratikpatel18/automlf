@@ -13,11 +13,16 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from automl_forge.core.agents.profiler import infer_type, typed_series
+from automl_forge.core.agents.profiler import infer_type
 from automl_forge.core.context import AuditEntry
 from automl_forge.core.export import write_csv_safe
 from automl_forge.core.schemas import CleaningOptions, ColumnOverride
-from automl_forge.core.transformers.datetime_features import datetime_parts
+from automl_forge.core.transformers.category_text import category_text
+from automl_forge.core.transformers.datetime_features import (
+    datetime_format,
+    datetime_parts,
+    parse_datetimes,
+)
 
 MAX_PASSES = 5
 STAGE = "clean"
@@ -54,6 +59,7 @@ class _Cleaner:
         self.forced = {c: v.type for c, v in overrides.items() if v.type and v.type != "exclude"}
         self.overrides = overrides
         self.audit: list[AuditEntry] = []
+        self.date_formats: dict[str, str | None] = {}
         self._kept_logged: set[tuple[str, str]] = set()
 
     def log(
@@ -100,10 +106,12 @@ class _Cleaner:
                 lost = int(new.isna().sum() - s.isna().sum())
                 self.df[col] = new
             elif ov.type == "categorical":
-                self.df[col] = s.astype(str).where(s.notna()).astype(object)
+                if pd.api.types.is_datetime64_any_dtype(s):
+                    s = s.astype(str).where(s.notna())
+                self.df[col] = category_text(s.to_frame())[col]  # predict.py does the same
                 lost = 0
             elif ov.type == "datetime":
-                new = typed_series(s.astype(str).where(s.notna()), "datetime")
+                new = self.times(col)
                 lost = int(new.isna().sum() - s.isna().sum())
                 self.df[col] = new
             else:
@@ -198,6 +206,15 @@ class _Cleaner:
                 self.drop(c, "auto", reason, rule)
 
     # 9 ---------------------------------------------------------------------------------
+    def times(self, col: str) -> pd.Series:
+        """The column as UTC times. The format is kept, because predict.py would guess it again
+        from the first of its own rows and could swap day and month."""
+        s = self.df[col]
+        if not pd.api.types.is_datetime64_any_dtype(s):
+            s = category_text(s.to_frame())[col]  # 20240131 with a gap is 20240131.0
+            self.date_formats[col] = datetime_format(s)
+        return parse_datetimes(s, self.date_formats.get(col))
+
     def datetimes(self) -> None:
         for c in [c for c in self.df.columns if c != self.target]:
             s = self.df[c]
@@ -210,7 +227,9 @@ class _Cleaner:
             if not self.o.datetime_features and not forced:
                 self.drop(c, "auto", "datetime_features is off", "datetime_off")
                 continue
-            parts = datetime_parts(typed_series(s, "datetime"), self.o.datetime_parts)
+            parts = datetime_parts(self.times(c), self.o.datetime_parts)
+            # the table may have a `<name>_month` of its own: that one stays
+            parts = parts.drop(columns=parts.columns.intersection(self.df.columns))
             if self.o.drop_constant:  # a part that never varies carries no information
                 parts = parts.loc[:, parts.nunique() > 1]
             at = self.df.columns.get_loc(c)
@@ -221,7 +240,11 @@ class _Cleaner:
                 c,
                 by,
                 f"→ {parts.shape[1]} features",
-                {"columns": list(parts.columns), "position": int(at)},
+                {
+                    "columns": list(parts.columns),
+                    "position": int(at),
+                    "format": self.date_formats.get(c),
+                },
             )
 
     # 10 --------------------------------------------------------------------------------

@@ -14,6 +14,11 @@ from automl_forge.db.models import Dataset, Deployment, Job, MenuPreset
 T = TypeVar("T", bound=Base)
 
 
+def job_lock(job_id: uuid.UUID) -> ColumnElement[int]:
+    """Key of the Postgres advisory lock the worker holds for as long as it works on a job."""
+    return func.hashtextextended(str(job_id), 0)
+
+
 class OwnedRepository(Generic[T]):  # noqa: UP046 (PEP 695 needs py3.12)
     """CRUD scoped by owner_id. Another user's row looks like a missing row (API -> 404)."""
 
@@ -89,7 +94,7 @@ class JobRepository(OwnedRepository[Job]):
 
     def transition(self, job_id: uuid.UUID, new: JobStatus) -> Job:
         """System-level state change (worker/orchestrator); enforces DATABASE.md §3."""
-        job = self.session.get(Job, job_id, with_for_update=True)
+        job = self.session.get(Job, job_id, with_for_update=True, populate_existing=True)
         if job is None:
             raise NotFoundError(f"Job {job_id} not found")
         check_transition(JOB_TRANSITIONS, JobStatus(job.status), new)

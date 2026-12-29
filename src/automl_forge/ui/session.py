@@ -3,6 +3,7 @@ steps pages repeat (open another page, ask before deleting, show an error)."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -47,7 +48,11 @@ def page(title: str | None = None) -> None:
 
 def client() -> ApiClient:
     if "client" not in st.session_state:
-        st.session_state["client"] = ApiClient()
+        # A proxy in front (Caddy) adds the real address last. Without one the visitor writes this
+        # header, and could dodge the sign-in limit with a new address every time.
+        behind_proxy = os.environ.get("BEHIND_PROXY")
+        seen = st.context.headers.get("X-Forwarded-For", "") if behind_proxy else ""
+        st.session_state["client"] = ApiClient(visitor=seen.split(",")[-1].strip())
     return st.session_state["client"]  # type: ignore[no-any-return]
 
 

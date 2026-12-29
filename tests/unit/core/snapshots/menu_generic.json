@@ -98,7 +98,7 @@
     },
     {
      "default": null,
-     "help": "A random sample. Empty means every row.",
+     "help": "A random sample; every class keeps its share. Empty means every row.",
      "key": "data.sample_rows",
      "label": "Use only this many rows",
      "max": 1000000,
@@ -976,7 +976,7 @@
     },
     {
      "default": true,
-     "help": "Turn this off for sensitive data.",
+     "help": "Off for sensitive data: it also leaves out the data report. KNN and SVM models keep training rows inside the model, so do not pick those then.",
      "key": "output.include_cleaned_data",
      "label": "Put the cleaned data in the ZIP",
      "type": "bool"

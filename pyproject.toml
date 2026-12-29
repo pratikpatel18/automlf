@@ -56,7 +56,6 @@ addopts = "-ra --strict-markers --durations=10"
 markers = [
   "slow: long-running golden/benchmark tests",
   "integration: needs Postgres/MinIO/MLflow/Prefect",
-  "e2e: needs the full docker compose stack",
   "leakage: data-leakage guarantees (blocking)",
 ]
 filterwarnings = ["error::FutureWarning:automl_forge.*"]

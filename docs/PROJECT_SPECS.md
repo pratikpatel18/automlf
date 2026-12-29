@@ -19,7 +19,7 @@ Make building a trustworthy, explainable ML model on tabular data as easy as fil
 | O4 | Be correct | No data leakage, verified by the leakage test suite (TESTING.md §5.4) |
 | O5 | Be extensible | A new algorithm or processing option is added with one file and no UI change |
 | O6 | Be production-grade | Containerised, orchestrated, tested (≥ 80% coverage), CI-gated, secured |
-| O7 | Be reproducible | Re-running a job's `config.yaml` reproduces the leaderboard order and scores within ±0.005 |
+| O7 | Be reproducible | Re-running a job's `config.yaml` on the same file and library versions gives the same leaderboard. Exception: tuning that runs into its time budget, where a faster machine tries more settings (BENCHMARKS.md) |
 
 ## 3. Scope
 
@@ -85,7 +85,7 @@ Make building a trustworthy, explainable ML model on tabular data as easy as fil
 - FR-3.3 Presets `quick`, `balanced` (default), `thorough`. Users can save their own presets (FR-3.7).
 - FR-3.4 Precedence: column override > explicit global choice > auto rule (MENU_CARD.md §2).
 - FR-3.5 Plan preview (`POST /jobs/plan`): per-column steps with `decided_by` and reasons, per-algorithm pipeline, warnings, errors. No compute jobs started.
-- FR-3.6 Validation rules V-01…V-16 and warnings W-01…W-06 (MENU_CARD.md §13), enforced server-side on plan and job creation.
+- FR-3.6 Validation rules V-01…V-16 and warnings W-01…W-07 (MENU_CARD.md §13), enforced server-side on plan and job creation.
 - FR-3.7 Save / list / delete personal presets (`menu_presets` table).
 - FR-3.8 The submitted configuration is stored immutably in `jobs.config`. The final decisions are stored in `jobs.resolved_plan`.
 

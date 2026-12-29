@@ -6,14 +6,16 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, create_engine, text, update
 from sqlalchemy.orm import Session
 
 from automl_forge.api.deps import get_storage
 from automl_forge.api.main import app
 from automl_forge.api.ratelimit import limiter
 from automl_forge.common.config import Settings
+from automl_forge.db.models import Dataset, Job
 from automl_forge.db.session import get_session
+from automl_forge.services.cleanup_service import purge_deleted_datasets, purge_mlflow
 from automl_forge.storage.s3 import S3Storage
 
 
@@ -56,10 +58,17 @@ def alembic_config(url: URL) -> Config:
 
 
 @pytest.fixture(scope="module")
-def migrated_engine(fresh_db_url):
+def migrated_engine(fresh_db_url, settings):
     command.upgrade(alembic_config(fresh_db_url), "head")
     engine = create_engine(fresh_db_url)
     yield engine
+    # only the database is throwaway: MinIO and MLflow are the developer's, so leave nothing there
+    cfg = settings.model_copy(update={"mlflow_tracking_uri": "http://127.0.0.1:5000"})
+    with Session(engine) as s:
+        s.execute(update(Dataset).values(status="deleted"))
+        s.execute(update(Job).values(status="cancelled"))
+        purge_deleted_datasets(s, cfg, S3Storage(cfg))
+        purge_mlflow(s, cfg, S3Storage(cfg))
     engine.dispose()
 
 

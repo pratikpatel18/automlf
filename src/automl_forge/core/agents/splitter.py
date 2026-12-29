@@ -158,7 +158,7 @@ def split(
                     STAGE,
                     "drop_column",
                     s["column"],
-                    "user",
+                    "auto",
                     f"Leakage suspect: {s['reason']}",
                     {"rule": "leakage"},
                 )

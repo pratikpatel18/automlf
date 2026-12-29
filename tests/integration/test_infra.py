@@ -36,6 +36,10 @@ def test_mlflow_creates_experiment(settings):
         json={"name": "_smoke_" + uuid.uuid4().hex}, timeout=10,
     )  # fmt: skip
     assert r.status_code == 200
+    r = httpx.post(
+        "http://127.0.0.1:5000/api/2.0/mlflow/experiments/delete", json=r.json(), timeout=10
+    )
+    assert r.status_code == 200
 
 
 def test_prefect_health(settings):

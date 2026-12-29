@@ -48,18 +48,21 @@ The UI talks only to the API.
 
 The only light computation in the API:
 - the light profile at upload (on a sample of ≤ 100,000 rows)
-- the plan preview (`POST /jobs/plan`), which uses that stored light profile
+- the plan preview (`POST /jobs/plan`): the real cleaning, split and preprocessing plan, on at most 50,000 rows
 
 ## 2. Containers (docker-compose services)
+
+Only the dashboard and the model server are open to the network. The other ports answer on this computer only (`127.0.0.1`): MLflow and Prefect have no login.
 
 | Service | Image / build | Port (host) | Responsibility |
 |---|---|---|---|
 | `postgres` | postgres:16-alpine | internal 5432 | Databases `automl`, `prefect`, `mlflow` |
-| `minio` | chainguard/minio | 9000 (S3 API), 9001 (console) | Object storage |
+| `minio` | chainguard/minio | 127.0.0.1: 9000 (S3 API), 9001 (console) | Object storage |
 | `minio-init` | build `docker/minio` (Alpine + `mc`) | – | Creates buckets + app user/policy, then exits |
-| `mlflow` | build `docker/mlflow` | 5000 | Tracking server + model registry |
-| `prefect-server` | prefecthq/prefect:3-python3.11 | 4200 | Orchestration API + UI |
-| `api` | build `docker/api` | 8000 | FastAPI app |
+| `mlflow` | build `docker/mlflow` | 127.0.0.1:5000 | Tracking server + model registry |
+| `prefect-server` | prefecthq/prefect:3-python3.11 | 127.0.0.1:4200 | Orchestration API + UI |
+| `api` | build `docker/api` | 127.0.0.1:8000 | FastAPI app |
+| `cleanup` | build `docker/api` | – | `scripts/cleanup_storage.py` at every start, then once a day (DATABASE.md §6) |
 | `worker` | build `docker/worker` | – | Prefect worker executing `automl_flow` (`--scale worker=N`) |
 | `ui` | build `docker/ui` | 8501 | Streamlit dashboard |
 | `serve` | build `docker/serve` | 8100 | Model serving + drift. Compose profile `serving` (Phase 23) |
@@ -110,9 +113,10 @@ automl_flow(job_id)
  finalize (not a stage): job status, best model, durations
 ```
 
-- **Retries:** `retries=2, retry_delay_seconds=[10, 30]` on I/O tasks (load, uploads, MLflow logging). No retries on deterministic ML errors.
+- **Retries:** `retries=2, retry_delay_seconds=[10, 30]` on I/O tasks (load, uploads). No retries on deterministic ML errors. MLflow logging is best effort: a failure is logged and training goes on.
 - **Status:** each stage moves `pending → running → succeeded | failed | skipped` in `job_stages`.
-- **Cancellation:** the API sets `jobs.cancel_requested = true` and cancels the Prefect flow run. Trainers also check the flag between Optuna trials.
+- **Cancellation:** a queued job ends at once, and its Prefect run does nothing when a worker picks it up. For a running one the API sets `jobs.cancel_requested = true`; the flow checks it between stages and between Optuna trials.
+- **Dead workers:** the flow holds a Postgres advisory lock on its job while it works, and Postgres frees the lock when that worker's connection dies. Whoever reads the jobs next (API, admin page, cleanup) can then take the lock of a `running` job, which proves nobody works on it, and marks it `failed` (or `cancelled`, if that was asked for).
 - **Global timeout:** `budget_minutes × 1.5 + 10` minutes.
 - **Outcomes:**
   - one or more trainers failed, at least one succeeded → `partial_success`
@@ -158,15 +162,14 @@ The exported artifact is one `Pipeline(preprocessing → model)`, so inference a
 automl_run_<job_id>.zip
 ├── README.txt                     # contents, usage, trust warning for joblib files
 ├── config.yaml                    # full JobConfig, resolved plan summary, seed, library versions
-├── notebook.ipynb                 # walk-through: data, leaderboard, scores, plots, retrain, predict (with data/)
-├── notebook.ipynb                 # the run as a notebook; only if output.include_cleaned_data = true
+├── notebook.ipynb                 # walk-through: data, leaderboard, scores, plots, retrain, predict; only with data/
 ├── data/                          # only if output.include_cleaned_data = true
 │   ├── cleaned_dataset.csv        # formula-injection escaped
 │   └── split_info.json
 ├── reports/
 │   ├── final_report.pdf           # if "pdf" in output.report_formats
 │   ├── final_report.html          # if "html" in output.report_formats
-│   ├── eda_report.html            # if output.include_eda_report = true
+│   ├── eda_report.html            # if output.include_eda_report = true, and only with data/: it shows rows
 │   ├── cleaning_audit_log.json
 │   ├── resolved_plan.json
 │   ├── leaderboard.csv
@@ -174,7 +177,7 @@ automl_run_<job_id>.zip
 ├── model/
 │   ├── best_pipeline.joblib
 │   ├── all/<algorithm_key>.joblib # only if output.models = "all"
-│   ├── feature_schema.json        # input columns, dtypes, allowed categories
+│   ├── feature_schema.json        # input columns, types, allowed categories, how to clean new rows
 │   ├── metrics.json
 │   └── model_card.md
 └── inference/
@@ -233,9 +236,9 @@ Steps:
 
 **Menu schema builder** (`core/menu.py`): combines the three registries with presets and the dataset's light profile. The output (sections, fields, choices, defaults, recommendations, disabled reasons) is served by `GET /options/menu` (MENU_CARD.md §15).
 
-**Plan resolver** (`core/planning.py`): `resolve_plan(column_stats, config, task_type, plugins) -> ResolvedPlan`. It applies the precedence *column override > explicit global choice > auto rule* (MENU_CARD.md §2) and runs validation rules V-01…V-15. It is used in two places, so preview and real run share one implementation:
-1. `POST /jobs/plan`, with stats from the dataset's light profile
-2. `PreprocessorAgent`, with stats computed on the training split
+**Plan resolver** (`core/planning.py`): `resolve_plan(stats, options, overrides, task_type, plugins) -> ResolvedPlan`. It applies the precedence *column override > explicit global choice > auto rule* (MENU_CARD.md §2) to the statistics of the training split. Preview and real run share one implementation (`core/agents/preprocessor.py`):
+1. `POST /jobs/plan` (`core/jobplan.py`), on at most 50,000 rows; it also checks the validation rules V-01…V-15
+2. the `preprocess` stage, on all rows
 
 ## 10. Time-budget manager (`core/tuning.py`)
 
@@ -284,16 +287,16 @@ mode = defaults_only → exactly 1 trial per algorithm
 | Jinja2, Plotly, matplotlib | 3.1.x / 5.x / 3.9.x | HTML templates, charts | 6 |
 | scikit-learn | ≥ 1.5, < 1.6 | pipelines, transformers (incl. TargetEncoder), models, metrics | 8 |
 | imbalanced-learn | 0.12.x | SMOTE, RandomUnderSampler, imblearn Pipeline | 8 |
-| xgboost, lightgbm | 2.1.x / 4.5.x | boosted tree plugins | 9 |
+| xgboost, lightgbm | 2.1.x / 4.6.x | boosted tree plugins | 9 |
 | optuna | 4.x | hyperparameter tuning | 12 |
 | mlflow | 2.17.x | tracking, model registry (aliases) | 13 |
 | shap | 0.46.x | explainability | 15 |
-| WeasyPrint | 62.x | HTML → PDF | 16 |
+| WeasyPrint | 70.x | HTML → PDF | 16 |
 | prefect | 3.x | orchestration | 18 |
 | streamlit | 1.40.x | dashboard | 20 |
 | slowapi | 0.1.9 | rate limiting (auth first, all routes in Phase 22) | 3 |
 | evidently | 0.4.x | drift reports | 23 |
-| pytest, hypothesis, testcontainers, pytest-cov | latest stable | testing | 0 |
+| pytest, hypothesis, pytest-cov | latest stable | testing | 0 |
 | ruff, mypy, bandit, pip-audit, gitleaks, trivy | latest stable | quality & security | 0 / 22 |
 | anthropic SDK / Ollama (optional) | latest | Insight Agent | B1 |
 

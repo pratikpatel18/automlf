@@ -42,9 +42,9 @@ Every resulting action goes into the audit log with `decided_by`:
 - `system`: mandatory actions, such as dropping rows with a missing target
 
 Plan preview vs real run (ADR-020):
-- `POST /jobs/plan` resolves "auto" rules on the dataset's **sampled light profile**.
-- The real job re-resolves them on the **training split** and stores the final decisions in `jobs.resolved_plan`.
-- Results can differ only for borderline statistics (e.g. a skew of 0.98 vs 1.02). The Results → Cleaning Log tab always shows the real decisions.
+- `POST /jobs/plan` runs the real cleaning, split and "auto" rules, on at most 50,000 rows.
+- The real job does the same on all rows and stores the final decisions in `jobs.resolved_plan`.
+- So they can differ only for larger datasets, and only for borderline statistics (e.g. a skew of 0.98 vs 1.02). The Results → Cleaning Log tab always shows the real decisions.
 
 ## 3. Presets
 
@@ -65,7 +65,7 @@ Choosing a preset fills the form. Every option you change afterwards gets a "You
 | `target` | any column of the dataset | – (required) | UI shows class balance or distribution on selection |
 | `task_type` | `null` (auto), `binary`, `multiclass`, `regression` | `null` | Auto rule: numeric with > 20 unique values → regression; exactly 2 classes → binary; 3–50 classes → multiclass; > 50 classes → error V-03 |
 | `data.exclude_columns` | list of columns | `[]` | Removed before anything else (`decided_by=user`) |
-| `data.sample_rows` | `null` or 1,000–1,000,000 | `null` (use all rows) | Stratified random sample for fast experiments |
+| `data.sample_rows` | `null` or 1,000–1,000,000 | `null` (use all rows) | Random sample for fast experiments. Classes keep their share; a rare class keeps at least 20 rows |
 | `data.seed` | int 0–2³¹ | 42 | Used for every random operation |
 
 ## 5. Section B — Cleaning (`cleaning.*`)
@@ -203,8 +203,8 @@ EDA is always produced by the `profile` stage (AGENTS.md §3). These options onl
 | Key | Choices | Default | Notes |
 |---|---|---|---|
 | `report_formats` | non-empty subset of `pdf`, `html` | `["pdf", "html"]` | |
-| `include_cleaned_data` | true / false | true | Set false for sensitive data to keep the ZIP data-free |
-| `include_eda_report` | true / false | true | `reports/eda_report.html` in the ZIP |
+| `include_cleaned_data` | true / false | true | Set false for sensitive data: the ZIP then leaves out the cleaned data, the notebook and the EDA report. Some models keep training rows themselves: see W-07 |
+| `include_eda_report` | true / false | true | `reports/eda_report.html` in the ZIP; needs `include_cleaned_data`, because its charts show rows |
 | `models` | `best`, `all` | `best` | `all` adds every successful pipeline under `model/all/<algorithm>.joblib` |
 
 ## 13. Validation rules
@@ -238,6 +238,7 @@ EDA is always produced by the `profile` stage (AGENTS.md §3). These options onl
 | W-04 | `defaults_only` tuning with `thorough`-sized budgets: unused budget |
 | W-05 | Profiler leakage suspects present and `leakage_suspects = warn` |
 | W-06 | Severe imbalance (ratio < 0.05) and `imbalance = none` |
+| W-07 | `include_cleaned_data = false` with `svm`, `knn` or KNN imputation: the exported model itself keeps training rows |
 
 ## 14. Full `JobConfig` example (balanced preset, two overrides)
 
@@ -361,24 +362,29 @@ The minimal valid request is `{ "dataset_id": "...", "target": "Churn" }`. Every
 
 **Add an algorithm:** one plugin file (WALKTHROUGH.md, "How to add a new algorithm").
 
-**Add a processing option:** register one class. It then appears in `/options/menu` and is accepted by validation.
+**Add a processing option:** add one file to `core/processing/steps/` (or one entry to an existing file there). After a restart it appears in `/options/menu` and in the per-column table, validation accepts it, and the pipeline uses it. `tests/unit/core/test_processing.py` runs the example below as such a file.
 
 ```python
-# src/automl_forge/core/processing/steps/scaling.py
+# src/automl_forge/core/processing/steps/quantile.py
 from sklearn.preprocessing import QuantileTransformer
-from ..registry import ProcessingOption, register_option
 
-@register_option
-class QuantileScaling(ProcessingOption):
-    step = "scaling"                    # which menu field it belongs to
-    value = "quantile"
-    label = "Quantile (normal)"
-    help = "Maps each feature to a normal distribution; robust to outliers"
-    applies_to = {"numeric"}
-    task_types = {"binary", "multiclass", "regression"}
+from automl_forge.core.processing.registry import ALL_TASKS, ProcessingOption, register
 
-    def build(self, params, seed):
-        return QuantileTransformer(output_distribution="normal", random_state=seed)
+register(
+    ProcessingOption(
+        step="scaling",  # which menu field it belongs to
+        value="quantile",  # what the API accepts
+        label="Quantile (normal)",
+        help="Maps each number to a normal curve; outliers matter less",
+        applies_to=("numeric",),
+        task_types=ALL_TASKS,
+        build=lambda params, seed: QuantileTransformer(
+            output_distribution="normal", random_state=seed
+        ),
+    )
+)
 ```
+
+A step file must not import `core/schemas.py`: the schemas read their choices from this registry. A new *field* (not a new choice for an existing one) still needs a line in `core/schemas.py`.
 
 After adding an option, update this file's table, add a test (TESTING.md §5.6) and add a CHANGELOG entry.

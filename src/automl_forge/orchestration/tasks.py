@@ -174,19 +174,20 @@ def load_task(state: RunState) -> None:
             max_rows=state.settings.max_rows,
             max_cols=state.settings.max_cols,
         )
-        d = state.cfg.data
+        d, target = state.cfg.data, state.spec.target
+        if not state.task_type and target in df:  # a missing target is reported by `ingest`
+            state.task_type = suggest_task(df[target])["task_type"]
         state.df, audit = ingest(
             df,
-            target=state.spec.target,
+            target=target,
             exclude_columns=d.exclude_columns,
             sample_rows=d.sample_rows,
+            stratify=state.task_type != "regression",
             seed=state.seed,
             max_rows=state.settings.max_rows,
             max_cols=state.settings.max_cols,
         )
         state.add_audit(audit)
-        if not state.task_type:
-            state.task_type = suggest_task(state.df[state.spec.target])["task_type"]
         state.metric = state.metric or metrics.default_metric(state.task_type)
 
 
