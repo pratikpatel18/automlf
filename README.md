@@ -2,6 +2,8 @@
 
 > **Upload a dataset → choose from a Menu Card how to clean, process and model it (or leave everything on Auto) → get a cleaned dataset, compared models, explanations, a dashboard and a downloadable ZIP.**
 
+**[Landing page](https://pratikpatel18.github.io/automlf/)** · [Screenshots](#screenshots) · [Quick start](#5-quick-start-windows-11-powershell) · [What's new](#whats-new-december-2026)
+
 AutoML Forge is a production-grade, no-code AutoML platform for **tabular data** (binary classification, multiclass classification, regression). Every stage runs as an orchestrated, observable, reproducible pipeline:
 - profiling & EDA (exploratory data analysis)
 - cleaning
@@ -39,11 +41,11 @@ Done by hand, this is slow, error-prone (especially **data leakage**) and rarely
    - explainability and output options
 
    Everything defaults to **Auto**.
-3. **Review the plan**: see exactly what will happen to each column, and why, before any compute is spent.
-4. **Run** and watch every stage live.
+3. **Review the plan**: see in plain words what will happen to each column, and why, before any compute is spent.
+4. **Run** and watch every stage live. You can cancel at any time.
 5. **Explore** the results: full EDA (feature-vs-target analysis, statistical tests, correlations, key insights), audit log (who decided what: you, auto rules or the system), leaderboard, evaluation plots, SHAP explanations.
-6. **Download** one ZIP: cleaned data, reports, the best model pipeline, a ready-to-run inference kit, and the exact config to reproduce the run.
-7. *(Optional)* **Deploy** the best model as a REST endpoint with drift monitoring.
+6. **Download** one ZIP: cleaned data, reports, the best model pipeline, a Jupyter notebook that walks through the run, a ready-to-run inference kit, and the exact config to run it again.
+7. *(Optional)* **Deploy** the best model as a REST endpoint with an API key, and check later whether the incoming data has drifted.
 
 ## 3. What makes it different
 
@@ -55,8 +57,10 @@ Done by hand, this is slow, error-prone (especially **data leakage**) and rarely
 | **Audit log with `decided_by`** | Every data change has an owner (user / auto / system) and a reason |
 | **Leakage-safe by design** | All stateful steps are fitted inside a scikit-learn pipeline, on training folds only |
 | **Plugin registries** | A new algorithm or processing option is one file, and it appears in the menu automatically |
-| **Real orchestration** | Prefect flow with retries, timeouts, cancellation, live per-stage status |
-| **Reproducible, portable output** | Seeds + config + versions + MLflow runs; the ZIP's inference kit runs anywhere |
+| **Real orchestration** | Prefect flow with retries, timeouts, cancellation, live per-stage status; a job whose worker dies is marked failed, not left running |
+| **Reproducible, portable output** | Seeds + config + versions + MLflow runs; the ZIP's `config.yaml` runs the same job again, and its inference kit works without AutoML Forge (Python or Docker) |
+| **Plain-language dashboard** | The plan and the decision log need no code to read; works on phones and by keyboard |
+| **Safe defaults** | Uploads are checked first, only the dashboard and the model server are open to the network, and a daily cleanup really removes what users deleted |
 
 ### Architecture
 
@@ -78,15 +82,17 @@ flowchart LR
 ```
 
 The API never trains anything: it validates, stores and submits. The worker runs the pipeline; the
-model server loads the registered champion. More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+model server loads the registered champion. A small `cleanup` service removes deleted data once a day. More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Screenshots
 
-| Menu Card (New Job) | Results |
+Taken on 30 December 2026 with the Telco Churn demo table. The results come from a `quick` job. For the drift check, the model was sent 200 customers in their first year, so drift is expected.
+
+| New Job: the plan, before anything runs | Results: the models compared |
 |---|---|
-| ![New Job](docs/screenshots/new_job.png) | ![Results](docs/screenshots/results.png) |
-| **Dataset EDA** | **Deployments + drift** |
-| ![Datasets](docs/screenshots/datasets.png) | ![Deployments](docs/screenshots/deployments.png) |
+| ![The plan for every column, with who decided it and why](docs/screenshots/new_job.png) | ![Leaderboard with cross-validation and test scores](docs/screenshots/results.png) |
+| **Datasets: explore a table** | **Deployments: call the model, check for drift** |
+| ![Column list and a chart of monthly charges](docs/screenshots/datasets.png) | ![A live model with its API call and a drift report](docs/screenshots/deployments.png) |
 
 ## 4. Tech stack
 
@@ -107,6 +113,7 @@ model server loads the registered champion. More detail: [ARCHITECTURE.md](docs/
 | Infra | Docker, Docker Compose, Caddy (prod) |
 | Quality | pytest, hypothesis, ruff, mypy, bandit, pip-audit, gitleaks, trivy |
 | CI/CD | GitHub Actions |
+| Landing page | Static HTML on GitHub Pages |
 
 Versions and the phase each one arrives in: [ARCHITECTURE.md §13](docs/ARCHITECTURE.md).
 
@@ -130,7 +137,7 @@ docker compose exec api python -m scripts.seed_demo                      # optio
 ### First job
 1. Open http://localhost:8501. Create an account, or sign in as `demo@automlforge.local` with the `DEMO_PASSWORD` from `.env`.
 2. **Datasets:** upload a CSV, Excel or Parquet file. The demo user already has three tables.
-3. **New Job:** choose the table, the column to predict and the `quick` preset. Click **Check the plan**, then **Run**.
+3. **New Job:** choose the table, the column to predict and the `quick` preset. Click **Check the plan**, then **Run**. Telco Churn takes about 3 minutes on a laptop.
 4. **Results:** see the leaderboard and the explanations. The ZIP is under **Downloads**.
 
 ### Stop, start and update
@@ -156,7 +163,7 @@ docker compose exec api python -m scripts.seed_demo                      # optio
 
 Other computers on your network can open only the dashboard and the model server. MLflow and Prefect have no login, so never make their ports public.
 
-If something does not start: [DEPLOYMENT.md §9](docs/DEPLOYMENT.md). For a server with HTTPS: [DEPLOYMENT.md §5](docs/DEPLOYMENT.md).
+If something does not start: [DEPLOYMENT.md §9](docs/DEPLOYMENT.md). Updating in detail: [DEPLOYMENT.md §8](docs/DEPLOYMENT.md). For a server with HTTPS: [DEPLOYMENT.md §5](docs/DEPLOYMENT.md).
 
 ## 6. Documentation map
 
@@ -172,11 +179,13 @@ If something does not start: [DEPLOYMENT.md §9](docs/DEPLOYMENT.md). For a serv
 | [API.md](docs/API.md) | REST endpoints with examples |
 | [FEATURES.md](docs/FEATURES.md) | Features, priorities, acceptance criteria, phases |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Local, CI and cloud deployment, backups, troubleshooting |
-| [SECURITYCHECK.md](docs/SECURITYCHECK.md) | Threat model and checklist |
+| [SECURITYCHECK.md](docs/SECURITYCHECK.md) | Threat model, checklist and accepted risks |
 | [TESTING.md](docs/TESTING.md) | Test strategy, catalogue, CI gates, Definition of Done |
+| [BENCHMARKS.md](docs/BENCHMARKS.md) | Scores on five public datasets and how they were measured |
 | [TODO.md](docs/TODO.md) | **25-phase build plan** (+ 1 bonus) and the brief → phase map |
 | [DECISIONS.md](docs/DECISIONS.md) | 21 Architecture Decision Records |
 | [CHANGELOG.md](docs/CHANGELOG.md) | Version history and planned versions |
+| [viva/slides.md](docs/viva/slides.md) | Slides for the viva (Marp) |
 
 ### Single source of truth
 To keep the docs consistent, each fact is defined in exactly **one** file. The others link to it.
@@ -213,8 +222,20 @@ To keep the docs consistent, each fact is defined in exactly **one** file. The o
 
 ## 8. Status
 Phases 0–23 are built and tested; Phase 24 (release) is in progress ([TODO.md](docs/TODO.md)).
+GitHub runs over 700 unit tests, over 130 integration tests on the real stack, and security scans for every pull request.
 
-Benchmarks, `balanced` preset, 5-minute tuning budget, held-out test split ([BENCHMARKS.md](docs/BENCHMARKS.md)):
+### What's new (December 2026)
+- **New dashboard**, laid out like the [landing page](https://pratikpatel18.github.io/automlf/): the menu along the top, the plan and the decision log in plain words.
+- **Notebook in the ZIP**: `notebook.ipynb` shows the data, the scores and the plots, retrains the model and predicts new rows.
+- **Exported and deployed models read new rows exactly like training did.** Before, some columns gave wrong predictions without an error. Run jobs from before 30 December 2026 again.
+- **Adding an option or an algorithm** really takes one file now, and the ZIP names the libraries it needs.
+- **Jobs**: a dead worker no longer leaves a job running, a queued job is cancelled at once, and a ZIP's `config.yaml` can be run again.
+- **Security**: MLflow, Prefect, MinIO and the API answer on this computer only, containers have fewer rights, and Brotli-compressed Parquet files are refused (CVE-2026-111497).
+
+The full list: [CHANGELOG.md](docs/CHANGELOG.md).
+
+### Benchmarks
+`balanced` preset, 5-minute tuning budget, held-out test split, measured on 20 December 2026 ([BENCHMARKS.md](docs/BENCHMARKS.md)):
 
 | Dataset | Metric | Score | Best model |
 |---|---|---|---|
@@ -227,4 +248,4 @@ Benchmarks, `balanced` preset, 5-minute tuning budget, held-out test split ([BEN
 Light load test: 20 concurrent users for 90 s, 3 parallel jobs, 0 failures in 1,657 requests.
 
 ## 9. License
-MIT
+[MIT](LICENSE)
