@@ -1,4 +1,4 @@
-# Accepted risks, one block per package. Reasons and upgrade paths: docs/SECURITYCHECK.md ง5.
+# Accepted risks, one block per package. Reasons and upgrade paths: docs/SECURITYCHECK.md ยง5.
 # Regenerate after a dependency upgrade and drop what no longer applies.
 
 # mlflow: MLflow server 2.17 (internal only: no published port in prod); 3.x is a major upgrade
@@ -69,6 +69,8 @@ GHSA-78g4-xqwv-q3g8
 
 # pyarrow: the fix needs NumPy 2; the stack is pinned to NumPy 1.26
 CVE-2026-25087
+# Brotli decoder: uploads compressed with Brotli are refused (S-UP-8)
+CVE-2026-111497
 
 # starlette: fastapi~=0.115 caps starlette below 0.47; newer FastAPI breaks the Prefect server module
 CVE-2025-62727

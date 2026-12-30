@@ -79,6 +79,7 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 - CI enforces the coverage floors (80% overall, 90% for `core/`); the limit was 0. The integration tests remove what they store in MinIO and MLflow.
 
 ### Security
+- Brotli-compressed Parquet uploads are refused: pyarrow 17 has a critical bug in its Brotli decoder (CVE-2026-111497). Snappy, gzip, zstd and uncompressed files work as before.
 - MLflow, Prefect, MinIO and the API answer on `127.0.0.1` only. MLflow and Prefect have no login.
 - Behind Caddy the sign-in limit counts every visitor of the dashboard separately (`BEHIND_PROXY` in `docker-compose.prod.yml`); before, all of them shared one limit.
 - `output.include_cleaned_data = false` also leaves out the EDA report, whose charts hold rows. New warning W-07 names the models that keep training rows themselves. MLflow no longer gets an input example (five rows of the data).

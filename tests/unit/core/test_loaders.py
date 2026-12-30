@@ -225,6 +225,18 @@ def test_parquet_nested_columns_rejected(tmp_path):
         _read(p)
 
 
+def test_brotli_parquet_is_refused_other_codecs_are_read(tmp_path):
+    table = pa.table({"a": [1, 2, 3], "b": ["x", "y", "z"]})
+    p = tmp_path / "c.parquet"
+    for codec in ("snappy", "gzip", "zstd", "none"):
+        pq.write_table(table, p, compression=codec)
+        assert len(_read(p)) == 3
+    # one Brotli column is enough
+    pq.write_table(table, p, compression={"a": "snappy", "b": "brotli"})
+    with pytest.raises(InvalidDataError, match="Brotli"):
+        _read(p)
+
+
 def test_corrupt_parquet_is_a_422(tmp_path):
     p = _csv(tmp_path, b"PAR1 definitely not parquet PAR1", "bad.parquet")
     with pytest.raises(InvalidDataError):
