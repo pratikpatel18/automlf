@@ -90,6 +90,7 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 
 ### Fixed (docs)
 - STRUCTURE.md lists the files that exist; TESTING.md describes the tests as they are; ports, cancelling, retries, the ZIP layout and the rate limit of `/jobs/plan` match the code.
+- README.md: what to install, the first job, and how to stop, start and update. DEPLOYMENT.md: the stop and update commands include the model server.
 - WALKTHROUGH.md: the CatBoost example works (it had no `description`, so the app would not have started) and a test runs it; Part B names the functions that exist.
 - The plan preview is described as it is: the real pipeline steps on at most 50,000 rows, not the stored light profile (ADR-020).
 - XGBoost `supports_class_weight` = no (bool can't express "binary only"); auto imbalance gives it SMOTE.

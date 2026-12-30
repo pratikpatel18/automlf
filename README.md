@@ -110,17 +110,40 @@ model server loads the registered champion. More detail: [ARCHITECTURE.md](docs/
 
 Versions and the phase each one arrives in: [ARCHITECTURE.md §13](docs/ARCHITECTURE.md).
 
-## 5. Quick start (Windows 11 + Docker Desktop, PowerShell)
+## 5. Quick start (Windows 11, PowerShell)
+
+You need [Git](https://git-scm.com/downloads) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), and Docker must be running. Give it 8 GB of memory if you can. With 4 GB, use small tables and the `quick` preset.
+
+### First start
+The first build downloads several GB and can take 20 minutes.
 
 ```powershell
 git clone https://github.com/pratikpatel18/automlf.git
 cd automlf
-Copy-Item .env.example .env                                      # set secrets
-docker compose up -d --build
-docker compose exec api alembic upgrade head
-docker compose exec worker python -m automl_forge.orchestration.deploy
-docker compose exec api python -m scripts.seed_demo              # optional: demo user + 3 datasets
+Copy-Item .env.example .env                      # these settings are fine on your own computer
+docker compose up -d --build                     # build and start everything
+docker compose exec api alembic upgrade head     # create the database tables
+docker compose exec worker python -m automl_forge.orchestration.deploy   # register the pipeline
+docker compose exec api python -m scripts.seed_demo                      # optional: demo user + 3 datasets
 ```
+
+### First job
+1. Open http://localhost:8501. Create an account, or sign in as `demo@automlforge.local` with the `DEMO_PASSWORD` from `.env`.
+2. **Datasets:** upload a CSV, Excel or Parquet file. The demo user already has three tables.
+3. **New Job:** choose the table, the column to predict and the `quick` preset. Click **Check the plan**, then **Run**.
+4. **Results:** see the leaderboard and the explanations. The ZIP is under **Downloads**.
+
+### Stop, start and update
+
+| To do this | Run |
+|---|---|
+| Stop and keep your data | `docker compose --profile serving stop` |
+| Start again, with the model server (needed for **Deploy** and drift reports) | `docker compose --profile serving up -d` |
+| Update after `git pull` | `docker compose --profile serving up -d --build`, then `docker compose exec api alembic upgrade head` |
+| See what is running | `docker compose --profile serving ps` |
+| Watch a job | `docker compose logs -f worker` |
+
+### Addresses
 
 | Service | URL |
 |---|---|
@@ -131,10 +154,9 @@ docker compose exec api python -m scripts.seed_demo              # optional: dem
 | MinIO console | http://localhost:9001 |
 | Model server (optional) | http://localhost:8100 |
 
-Demo login after seeding: `demo@automlforge.local` / the `DEMO_PASSWORD` from `.env`. Details: [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Other computers on your network can open only the dashboard and the model server. MLflow and Prefect have no login, so never make their ports public.
 
-Model server (deploy + drift): `docker compose --profile serving up -d serve`.
-Production (one VM, HTTPS by Caddy): `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile serving up -d` ([DEPLOYMENT.md §5](docs/DEPLOYMENT.md)).
+If something does not start: [DEPLOYMENT.md §9](docs/DEPLOYMENT.md). For a server with HTTPS: [DEPLOYMENT.md §5](docs/DEPLOYMENT.md).
 
 ## 6. Documentation map
 
