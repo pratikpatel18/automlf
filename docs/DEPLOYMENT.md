@@ -241,8 +241,8 @@ Other computers on your network can open only the dashboard and the model server
 docker compose logs -f worker                      # watch pipeline runs
 docker compose up -d --scale worker=2              # more parallel jobs
 docker compose --profile serving up -d serve       # model server (Phase 23)
-docker compose down                                # stop, keep data
-docker compose down -v                             # stop and DELETE all data
+docker compose --profile serving down              # stop, keep data
+docker compose --profile serving down -v           # stop and DELETE all data
 ```
 
 `docker-compose.override.yml` (dev, auto-loaded) publishes Postgres on `127.0.0.1:5432` for host-side tests and migrations; hot-reload mounts come later. For fast bind mounts, keep the repo in the WSL2 filesystem.
@@ -303,7 +303,7 @@ Deploy on release: SSH action → `git pull && docker compose pull && docker com
 ## 8. Upgrade procedure
 1. Read the CHANGELOG for migrations and breaking changes.
 2. Back up (§6).
-3. `git pull` → `docker compose build` → `docker compose up -d`.
+3. `git pull` → `docker compose --profile serving up -d --build`. Without the profile the model server keeps its old code.
 4. `alembic upgrade head`. Re-run `orchestration.deploy` if flow code changed.
 5. Smoke test: `/api/v1/ready` → upload Titanic → `quick` preset job → download ZIP.
 

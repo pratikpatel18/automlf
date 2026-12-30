@@ -79,6 +79,7 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 - CI enforces the coverage floors (80% overall, 90% for `core/`); the limit was 0. The integration tests remove what they store in MinIO and MLflow.
 
 ### Security
+- Brotli-compressed Parquet uploads are refused: pyarrow 17 has a critical bug in its Brotli decoder (CVE-2026-111497). Snappy, gzip, zstd and uncompressed files work as before.
 - MLflow, Prefect, MinIO and the API answer on `127.0.0.1` only. MLflow and Prefect have no login.
 - Behind Caddy the sign-in limit counts every visitor of the dashboard separately (`BEHIND_PROXY` in `docker-compose.prod.yml`); before, all of them shared one limit.
 - `output.include_cleaned_data = false` also leaves out the EDA report, whose charts hold rows. New warning W-07 names the models that keep training rows themselves. MLflow no longer gets an input example (five rows of the data).
@@ -90,6 +91,7 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 
 ### Fixed (docs)
 - STRUCTURE.md lists the files that exist; TESTING.md describes the tests as they are; ports, cancelling, retries, the ZIP layout and the rate limit of `/jobs/plan` match the code.
+- README.md: what to install, the first job, and how to stop, start and update. DEPLOYMENT.md: the stop and update commands include the model server.
 - WALKTHROUGH.md: the CatBoost example works (it had no `description`, so the app would not have started) and a test runs it; Part B names the functions that exist.
 - The plan preview is described as it is: the real pipeline steps on at most 50,000 rows, not the stored light profile (ADR-020).
 - XGBoost `supports_class_weight` = no (bool can't express "binary only"); auto imbalance gives it SMOTE.

@@ -51,6 +51,7 @@ Trust boundaries:
 - [x] **S-UP-5** Pickle/joblib/`.pkl` uploads are never accepted; only server-produced models are loaded. *Verify:* `.pkl` → 415.
 - [x] **S-UP-6** Row/column limits checked before a full parse (Parquet metadata, chunked CSV count). *Verify:* 600-column fixture → 422.
 - [ ] **S-UP-7** Parsing has a timeout and memory guard. *Status:* memory is bounded by the row/column limits; there is no wall-clock timeout yet (shortcut in `core/loaders.py`). *Verify:* pathological CSV fixture. *Open:* see §5.
+- [x] **S-UP-8** Brotli-compressed Parquet is refused from the file's footer, before anything is unpacked (CVE-2026-111497). *Verify:* one Brotli column → 422.
 
 ### 2.4 Menu Card input (Phase 10)
 - [x] **S-MENU-1** Every option is a closed enum (`Literal`) or a bounded number in Pydantic; unknown keys are rejected (`extra="forbid"`). *Verify:* unknown field → 422.
@@ -142,7 +143,7 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy imag
 | Item | Why it is open | Exposure | Closes with |
 |---|---|---|---|
 | starlette 0.46.2 (7 advisories) | `fastapi~=0.115` caps starlette below 0.47; a newer FastAPI breaks the Prefect server module that the test harness imports (`Body(min_items=)`) | The public API | FastAPI + Prefect + test-harness upgrade |
-| pyarrow 17 (1 advisory) | the fix (23.0.1) needs NumPy 2; the stack is pinned to NumPy 1.26 | Parquet parsing of user uploads | NumPy 2 migration |
+| pyarrow 17 (2 advisories: CVE-2026-25087, CVE-2026-111497) | the fixes (23.0.1 and 26.0.1) need NumPy 2; the stack is pinned to NumPy 1.26, and MLflow 2.17 needs pyarrow below 18 | Parquet parsing of user uploads. The critical one, in the Brotli decoder, is closed for uploads by S-UP-8 | NumPy 2 migration, MLflow 3.x |
 | orjson 3.13.0 (4 advisories, no fixed version published) | pulled in by Prefect | Worker | an upstream fix |
 | pillow 11.3 and streamlit 1.40 (about 57 advisories) | streamlit 1.40 pins pillow<12; the audit of `ui.txt` is report-only in CI | Dashboard container; it does not process uploaded images | a newer Streamlit |
 | lightgbm 4.6.0 (CVE-2026-92786, no fixed version published) | out-of-bounds write when a crafted model file is used for SHAP; 4.7.0 is affected too | Worker and model server; they only load models the app trained, and model uploads are refused (S-UP-5) | an upstream fix |

@@ -190,4 +190,11 @@ def _read_parquet(path: Path, max_rows: int, max_cols: int) -> pd.DataFrame:
         raise InvalidDataError(f"Too many columns (limit {max_cols})")
     if any(pa.types.is_nested(f.type) for f in pf.schema_arrow):
         raise InvalidDataError("Nested (list/struct/map) columns are not supported")
+    # CVE-2026-111497: pyarrow < 26.0.1 can corrupt memory while unpacking a crafted Brotli stream.
+    # The codec is in the footer, so this refuses the file before anything is unpacked.
+    groups = (pf.metadata.row_group(i) for i in range(pf.metadata.num_row_groups))
+    if any(g.column(c).compression == "BROTLI" for g in groups for c in range(g.num_columns)):
+        raise InvalidDataError(
+            "Brotli-compressed Parquet is not supported; save it with snappy, gzip or zstd"
+        )
     return pf.read().to_pandas()
