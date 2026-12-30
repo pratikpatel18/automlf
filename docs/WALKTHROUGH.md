@@ -30,8 +30,6 @@ without the app.
 | 8:45 | `docs/BENCHMARKS.md`, test counts | Five datasets above their floors; ~700 unit + 134 integration tests; load test. |
 | 9:30 | Questions | Have Part C (add CatBoost, add quantile scaling) ready to do live. |
 
-Slides: [viva/slides.md](viva/slides.md) (Marp: `npx @marp-team/marp-cli docs/viva/slides.md --pptx`).
-
 If anything fails live, switch to the saved report and say what went wrong.
 
 Likely questions:

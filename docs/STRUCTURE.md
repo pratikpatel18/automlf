@@ -223,8 +223,7 @@ automlf/
 │   ├── STRUCTURE.md  DATABASE.md  API.md  FEATURES.md  DEPLOYMENT.md
 │   ├── SECURITYCHECK.md  TESTING.md  TODO.md  DECISIONS.md  CHANGELOG.md
 │   ├── BENCHMARKS.md              # generated in Phase 24
-│   ├── screenshots/               # README pictures
-│   └── viva/                      # slides
+│   └── screenshots/               # README pictures
 │
 └── .github/
     ├── workflows/{ci,integration,security,release,pages}.yml
