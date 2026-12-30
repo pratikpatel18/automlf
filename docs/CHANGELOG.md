@@ -10,6 +10,9 @@ Types: `Added` · `Changed` · `Deprecated` · `Removed` · `Fixed` · `Security
 
 ## [Unreleased]
 
+### Removed
+- Viva slides (`docs/viva/`): presentation material, not part of the project.
+
 ### Added
 - Landing page: `site/index.html`, one static file plus two self-hosted fonts (no build step, no new dependency). The plan in the hero is live: each choice changes the log lines and the `config.yaml` excerpt further down. `tests/unit/test_site.py` runs the real cleaner, splitter and preprocessor on `telco_churn.csv` and fails when the log lines or benchmark scores on the page are out of date. `pages.yml` publishes `site/` to https://pratikpatel18.github.io/automlf/ on each change to it on `main`.
 - Dashboard layout like the landing page: a grey desk with white ink-edged sheets, the yellow and pink sheet under them, much larger titles, and the menu along the top instead of a sidebar (a drawer on phones). On Results the decision log opens as the yellow sheet and Downloads as the pink one.

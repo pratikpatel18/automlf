@@ -185,7 +185,6 @@ If something does not start: [DEPLOYMENT.md §9](docs/DEPLOYMENT.md). Updating i
 | [TODO.md](docs/TODO.md) | **25-phase build plan** (+ 1 bonus) and the brief → phase map |
 | [DECISIONS.md](docs/DECISIONS.md) | 21 Architecture Decision Records |
 | [CHANGELOG.md](docs/CHANGELOG.md) | Version history and planned versions |
-| [viva/slides.md](docs/viva/slides.md) | Slides for the viva (Marp) |
 
 ### Single source of truth
 To keep the docs consistent, each fact is defined in exactly **one** file. The others link to it.
